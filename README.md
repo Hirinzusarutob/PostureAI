@@ -247,3 +247,9 @@ This project is licensed under the MIT License — see the [LICENSE](LICENSE) fi
   <b>Built with ❤️ for fitness enthusiasts who want perfect form</b><br>
   <i>Intelligent Computer Vision System for Exercise Posture Analysis and Correction</i>
 </p>
+
+## Live Demo
+
+Visit the deployed PostureAI website:
+
+https://postureai-1-bygd.onrender.com
