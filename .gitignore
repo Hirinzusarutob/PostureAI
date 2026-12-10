@@ -1,0 +1,45 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.pyo
+
+# Virtual environment
+venv/
+env/
+.venv/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+Thumbs.db
+.DS_Store
+desktop.ini
+ehthumbs.db
+
+# Data files (CSVs are regenerable — keep .gitkeep for folder structure)
+data/collected/*.csv
+data/processed/*.csv
+!data/collected/.gitkeep
+!data/processed/.gitkeep
+
+# ML training artefacts (confusion-matrix plots are regenerable)
+models/*_confusion_matrix.png
+# Uncomment the line below if you want to regenerate models locally
+# and NOT commit them to the repo:
+# models/*.pkl
+
+# Logs
+*.log
+
+# Misc build artefacts
+dist/
+build/
+*.egg-info/
+
+.venv312/
