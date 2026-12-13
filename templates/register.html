@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <title>Student Registration | PostureAI</title>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            margin: 0; min-height: 100vh; display: grid; place-items: center;
+            padding: 24px; font-family: Poppins, sans-serif;
+            background: radial-gradient(circle at top left,#244d70,#101827 58%,#080e18);
+            color: #172033;
+        }
+        .auth-card {
+            width: 100%; max-width: 480px; background: #fff;
+            border-radius: 22px; padding: 36px;
+            box-shadow: 0 25px 80px #0005;
+        }
+        .brand { font-size: 25px; font-weight: 800; }
+        .brand span { color: #16a879; }
+        h1 { margin: 22px 0 5px; font-size: 26px; }
+        .sub { color: #64748b; font-size: 14px; margin-bottom: 20px; }
+        label { display: block; margin: 13px 0 6px; font-size: 13px; font-weight: 600; }
+        input {
+            width: 100%; padding: 12px 13px; border: 1px solid #dbe2ea;
+            border-radius: 10px; font: inherit;
+        }
+        input:focus { outline: 2px solid #16a87955; border-color: #16a879; }
+        button {
+            width: 100%; margin-top: 22px; padding: 14px; border: 0;
+            border-radius: 10px; background: #16865b; color: white;
+            font: 600 15px Poppins; cursor: pointer;
+        }
+        .switch { margin-top: 20px; text-align: center; font-size: 13px; color: #64748b; }
+        a { color: #16865b; font-weight: 600; text-decoration: none; }
+        .message { padding: 11px 13px; border-radius: 9px; margin: 10px 0; font-size: 13px; }
+        .error { background: #fff0f0; color: #b42332; }
+        .success { background: #e9f8f0; color: #16734c; }
+        .note { color: #64748b; font-size: 11px; margin-top: 12px; }
+    </style>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/theme-toggle.css') }}">
+</head>
+<body>
+    <main class="auth-card">
+        <div class="brand">Posture<span>AI</span></div>
+        <h1>Create student account</h1>
+        <p class="sub">Join PostureAI and track your workout progress.</p>
+
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% for category, message in messages %}
+                <div class="message {{ category }}">{{ message }}</div>
+            {% endfor %}
+        {% endwith %}
+
+        <form method="POST" action="{{ url_for('register') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <label for="full_name">Full name</label>
+            <input id="full_name" name="full_name" type="text" maxlength="80" autocomplete="name">
+
+            <label for="username">Username</label>
+            <input id="username" name="username" type="text" minlength="3" maxlength="40" autocomplete="username" required>
+
+            <label for="email">Email address</label>
+            <input id="email" name="email" type="email" autocomplete="email" required>
+
+            <label for="password">Password</label>
+            <input id="password" name="password" type="password" minlength="10" autocomplete="new-password" required>
+
+            <label for="confirm_password">Confirm password</label>
+            <input id="confirm_password" name="confirm_password" type="password" minlength="10" autocomplete="new-password" required>
+
+            <button type="submit">Create Student Account</button>
+            <p class="note">Passwords must contain at least 10 characters. Public registration cannot create administrator accounts.</p>
+        </form>
+
+        <div class="switch">
+            Already registered? <a href="{{ url_for('login') }}">Sign in</a>
+        </div>
+    </main>
+    {% include "_chatbot_widget.html" %}
+<script defer src="{{ url_for('static', filename='js/theme-toggle.js') }}"></script>
+</body>
+</html>
+

@@ -1,13 +1,120 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>Workout History - PostureAI</title>
-    <meta name="description" content="Track your workout history and posture improvement over time.">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        .history-container {
+            max-width: 1150px;
+            margin: 110px auto 50px;
+            padding: 24px;
+        }
+        .history-heading { margin-bottom: 28px; }
+        .history-heading h1 { font-size: clamp(28px, 4vw, 40px); }
+        .history-stats {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            gap: 16px;
+            margin: 25px 0;
+        }
+        .history-stat, .history-panel {
+            background: white;
+            border: 1px solid #e5eaf0;
+            border-radius: 16px;
+            padding: 20px;
+            box-shadow: 0 8px 25px rgba(15,23,42,.05);
+        }
+        .history-stat span { display:block; color:#64748b; font-size:13px; }
+        .history-stat strong { display:block; font-size:28px; margin-top:8px; }
+        .history-panel { overflow-x:auto; }
+        .history-table { width:100%; border-collapse:collapse; min-width:700px; }
+        .history-table th, .history-table td {
+            padding:14px 12px;
+            border-bottom:1px solid #edf0f4;
+            text-align:left;
+            font-size:14px;
+        }
+        .history-table th { color:#64748b; font-weight:600; }
+        .delete-workout {
+            border:0; border-radius:8px; padding:8px 11px;
+            background:#fff0f0; color:#c03945; cursor:pointer;
+        }
+        .history-empty, .history-message {
+            text-align:center; padding:35px 15px; color:#64748b;
+        }
+        .history-refresh {
+            border:0; border-radius:9px; padding:10px 16px;
+            background:#16865b; color:white; font-weight:600; cursor:pointer;
+        }
+        @media(max-width:600px) {
+            .history-container { padding:14px; margin-top:90px; }
+        }
+    
+        /* POSTUREAI HISTORY TEXT CONTRAST FIX */
+        .history-container {
+            color: #172033 !important;
+        }
+
+        .history-heading h1 {
+            color: #ffffff !important;
+        }
+
+        .history-heading p {
+            color: #e2e8f0 !important;
+        }
+
+        .history-stat,
+        .history-panel {
+            color: #172033 !important;
+        }
+
+        .history-stat span {
+            color: #64748b !important;
+        }
+
+        .history-stat strong {
+            color: #172033 !important;
+        }
+
+        .history-panel h2 {
+            color: #172033 !important;
+        }
+
+        .history-table th {
+            color: #475569 !important;
+        }
+
+        .history-table td {
+            color: #334155 !important;
+        }
+
+        .history-message {
+            color: #475569 !important;
+        }
+
+        .history-table td button {
+            color: #c03945 !important;
+        }
+        /* END HISTORY TEXT CONTRAST FIX */
+
+    </style>
+
+    <style>
+        .logout-form { display: inline-flex; margin: 0; }
+        .logout-button {
+            border: 0;
+            background: transparent;
+            cursor: pointer;
+            font: inherit;
+        }
+    </style>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/theme-toggle.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/premium-ui.css') }}">
 </head>
 <body>
     <nav class="navbar scrolled" id="navbar">
@@ -17,51 +124,181 @@
         </div>
         <div class="nav-links">
             <a href="/" class="nav-link"><i class="fas fa-home"></i> Home</a>
-            <a href="/history" class="nav-link active"><i class="fas fa-history"></i> History</a>
+            <a href="/history" class="nav-link"><i class="fas fa-history"></i> History</a>
+        
+            <form method="POST" action="{{ url_for('logout') }}" class="logout-form">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="nav-link logout-button">
+                    <i class="fas fa-sign-out-alt"></i> Logout
+                </button>
+            </form>
         </div>
     </nav>
 
-    <div class="history-page">
-        <div class="history-hero">
-            <div class="history-icon">
-                <i class="fas fa-chart-line"></i>
-            </div>
+    <main class="history-container">
+        <section class="history-heading">
             <h1>Workout History</h1>
-            <p>Track your progress and posture improvement over time</p>
-        </div>
+            <p>Your completed and saved workout sessions.</p>
+        </section>
 
-        <div class="coming-soon-card">
-            <div class="cs-icon"><i class="fas fa-rocket"></i></div>
-            <h2>Coming Soon!</h2>
-            <p>Workout history tracking with detailed analytics, weekly summaries, and progress graphs will be available in the next update.</p>
-            <div class="cs-features">
-                <div class="cs-feature">
-                    <i class="fas fa-calendar-check"></i>
-                    <span>Session logging</span>
-                </div>
-                <div class="cs-feature">
-                    <i class="fas fa-chart-area"></i>
-                    <span>Progress graphs</span>
-                </div>
-                <div class="cs-feature">
-                    <i class="fas fa-trophy"></i>
-                    <span>Personal bests</span>
-                </div>
+        <section class="history-stats">
+            <div class="history-stat">
+                <span>Total Workouts</span>
+                <strong id="totalWorkouts">0</strong>
             </div>
-            <a href="/" class="btn-primary" style="display:inline-flex;gap:8px;align-items:center;text-decoration:none;padding:12px 30px;border-radius:30px">
-                <i class="fas fa-arrow-left"></i> Back to Home
-            </a>
-        </div>
-    </div>
+            <div class="history-stat">
+                <span>Total Repetitions</span>
+                <strong id="totalReps">0</strong>
+            </div>
+            <div class="history-stat">
+                <span>Total Training Time</span>
+                <strong id="totalTime">0 min</strong>
+            </div>
+            <div class="history-stat">
+                <span>Average Form Score</span>
+                <strong id="averageForm">0%</strong>
+            </div>
+            <div class="history-stat">
+                <span>Personal Best</span>
+                <strong id="personalBest">0 reps</strong>
+            </div>
+        </section>
 
-    <footer class="footer">
-        <div class="footer-content">
-            <div class="footer-brand">
-                <i class="fas fa-dumbbell"></i>
-                <span>PostureAI</span>
+        <section class="history-panel">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:15px">
+                <h2>Saved Sessions</h2>
+                <button class="history-refresh" onclick="loadWorkoutHistory()">
+                    <i class="fas fa-sync-alt"></i> Refresh
+                </button>
             </div>
-            <p class="footer-text">Intelligent Computer Vision System for Exercise Posture Analysis</p>
-        </div>
-    </footer>
+
+            <div id="historyMessage" class="history-message">Loading workout history...</div>
+
+            <table class="history-table" id="historyTable" hidden>
+                <thead>
+                    <tr>
+                        <th>Date</th>
+                        <th>Exercise</th>
+                        <th>Repetitions</th>
+                        <th>Duration</th>
+                        <th>Hold Time</th>
+                        <th>Form Score</th>
+                        <th>Action</th>
+                    </tr>
+                </thead>
+                <tbody id="historyRows"></tbody>
+            </table>
+        </section>
+    </main>
+
+<script>
+function escapeHistoryText(value) {
+    return String(value ?? '').replace(/[&<>"']/g, character => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;',
+        '"': '&quot;', "'": '&#39;'
+    })[character]);
+}
+
+function formatDuration(seconds) {
+    const value = Number(seconds || 0);
+    const minutes = Math.floor(value / 60);
+    const remaining = value % 60;
+    return minutes + 'm ' + remaining + 's';
+}
+
+async function loadWorkoutHistory() {
+    const message = document.getElementById('historyMessage');
+    const table = document.getElementById('historyTable');
+    const rows = document.getElementById('historyRows');
+
+    message.hidden = false;
+    message.textContent = 'Loading workout history...';
+    table.hidden = true;
+
+    try {
+        const response = await fetch('/api/workouts');
+        const data = await response.json();
+
+        if (!response.ok || data.status !== 'success') {
+            throw new Error(data.message || 'Could not load workout history.');
+        }
+
+        const stats = data.statistics || {};
+        document.getElementById('totalWorkouts').textContent = stats.total_workouts || 0;
+        document.getElementById('totalReps').textContent = stats.total_reps || 0;
+        document.getElementById('totalTime').textContent =
+            Math.round((stats.total_seconds || 0) / 60) + ' min';
+        document.getElementById('averageForm').textContent =
+            Math.round(stats.average_form_score || 0) + '%';
+        document.getElementById('personalBest').textContent =
+            (stats.personal_best_reps || 0) + ' reps';
+
+        rows.replaceChildren();
+
+        if (!data.workouts || data.workouts.length === 0) {
+            message.textContent = 'No saved workouts yet. Start an exercise and finish a workout to see it here.';
+            return;
+        }
+
+        data.workouts.forEach(workout => {
+            const row = document.createElement('tr');
+            const date = workout.completed_at
+                ? new Date(workout.completed_at).toLocaleString()
+                : 'Ã¢â‚¬â€';
+
+            row.innerHTML = `
+                <td>${escapeHistoryText(date)}</td>
+                <td>${escapeHistoryText(String(workout.exercise || '').replace(/_/g, ' '))}</td>
+                <td>${Number(workout.reps || 0)}</td>
+                <td>${formatDuration(workout.duration_seconds)}</td>
+                <td>${formatDuration(workout.hold_seconds || 0)}</td>
+                <td>${Math.round(Number(workout.form_score || 0))}%</td>
+                <td>
+                    <button class="delete-workout"
+                            onclick="deleteWorkout(${Number(workout.id)})"
+                            aria-label="Delete workout">
+                        <i class="fas fa-trash"></i>
+                    </button>
+                </td>
+            `;
+            rows.appendChild(row);
+        });
+
+        message.hidden = true;
+        table.hidden = false;
+
+    } catch (error) {
+        message.textContent = error.message;
+    }
+}
+
+async function deleteWorkout(id) {
+    if (!confirm('Delete this saved workout permanently?')) return;
+
+    try {
+        const response = await fetch('/api/workouts/' + id, {
+            method: 'DELETE',
+            headers: {
+                'X-CSRFToken': document.querySelector('meta[name="csrf-token"]').content
+            }
+        });
+        const data = await response.json();
+
+        if (!response.ok || data.status !== 'success') {
+            throw new Error(data.message || 'Could not delete workout.');
+        }
+
+        await loadWorkoutHistory();
+    } catch (error) {
+        alert(error.message);
+    }
+}
+
+document.addEventListener('DOMContentLoaded', loadWorkoutHistory);
+</script>
+    {% include "_chatbot_widget.html" %}
+<script defer src="{{ url_for('static', filename='js/theme-toggle.js') }}"></script>
 </body>
 </html>
+
+

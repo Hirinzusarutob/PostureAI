@@ -1181,3 +1181,103 @@ body {
         grid-template-columns: 1fr;
     }
 }
+
+
+/* POSTUREAI STEP 6.8 PAUSE RESUME BUTTONS */
+
+.workout-controls .workout-pause-btn,
+.workout-controls .workout-resume-btn {
+    width: 100%;
+    padding: 11px 14px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.2s ease, border-color 0.2s ease,
+                opacity 0.2s ease, transform 0.2s ease;
+}
+
+.workout-controls .workout-pause-btn {
+    background: rgba(255, 184, 77, 0.10);
+    border-color: rgba(255, 184, 77, 0.45);
+    color: #ffc266;
+}
+
+.workout-controls .workout-resume-btn {
+    background: rgba(0, 210, 150, 0.10);
+    border-color: rgba(0, 210, 150, 0.45);
+    color: #42e0ad;
+}
+
+.workout-controls .workout-pause-btn:hover:not(:disabled),
+.workout-controls .workout-resume-btn:hover:not(:disabled) {
+    transform: translateY(-1px);
+}
+
+.workout-controls .workout-pause-btn:disabled,
+.workout-controls .workout-resume-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+.workout-controls button[hidden] {
+    display: none !important;
+}
+
+
+/* POSTUREAI STEP 6.10 SAFETY REMINDER */
+.safety-reminder {
+    margin-top: 14px;
+    padding: 13px 14px;
+    border: 1px solid rgba(255, 184, 77, 0.5);
+    border-radius: var(--radius-sm);
+    background: rgba(255, 184, 77, 0.10);
+    color: #ffd18a;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    font-size: 0.9rem;
+}
+
+.safety-reminder[hidden] {
+    display: none !important;
+}
+
+.safety-reminder-message {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    line-height: 1.5;
+}
+
+.safety-reminder-message i {
+    margin-top: 3px;
+    flex: 0 0 auto;
+}
+
+.safety-reminder-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.safety-reminder-actions button {
+    padding: 7px 11px;
+    border: 1px solid rgba(255, 209, 138, 0.4);
+    border-radius: 7px;
+    background: rgba(0, 0, 0, 0.16);
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+}
+
+.safety-reminder-actions button:hover {
+    background: rgba(255, 209, 138, 0.14);
+}
+
+@media (max-width: 600px) {
+    .safety-reminder-actions button {
+        flex: 1 1 auto;
+    }
+}

@@ -1,0 +1,586 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <title>Student Dashboard | PostureAI</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+    <style>
+        :root {
+            --ink: #172033;
+            --muted: #64748b;
+            --line: #e5eaf2;
+            --surface: #ffffff;
+            --background: #f3f6fb;
+            --primary: #5145cd;
+            --primary-dark: #3930a8;
+            --green: #0f9f75;
+            --shadow: 0 12px 35px rgba(26, 38, 75, .07);
+        }
+
+        * { box-sizing: border-box; }
+
+        body {
+            margin: 0;
+            background: var(--background);
+            color: var(--ink);
+            font-family: Inter, Arial, sans-serif;
+        }
+
+        a { text-decoration: none; }
+
+        .topbar {
+            min-height: 72px;
+            padding: 14px 5%;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 18px;
+            background: #fff;
+            border-bottom: 1px solid var(--line);
+        }
+
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 11px;
+            font-weight: 800;
+            font-size: 20px;
+            color: var(--ink);
+        }
+
+        .brand-icon {
+            width: 38px;
+            height: 38px;
+            display: grid;
+            place-items: center;
+            border-radius: 12px;
+            color: #fff;
+            background: linear-gradient(135deg, #6659ed, #3930a8);
+        }
+
+        .top-actions {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .welcome-user {
+            color: var(--muted);
+            font-size: 13px;
+            font-weight: 600;
+        }
+
+        .logout-form { margin: 0; }
+
+        .logout-btn {
+            border: 1px solid var(--line);
+            background: #fff;
+            color: #475569;
+            padding: 10px 15px;
+            border-radius: 10px;
+            cursor: pointer;
+            font-weight: 700;
+        }
+
+        .logout-btn:hover { background: #f8fafc; }
+
+        .container {
+            width: min(1180px, 92%);
+            margin: 34px auto 60px;
+        }
+
+        .hero {
+            position: relative;
+            overflow: hidden;
+            padding: 34px;
+            border-radius: 22px;
+            color: #fff;
+            background: linear-gradient(120deg, #28216f, #5145cd 65%, #7469ed);
+            box-shadow: var(--shadow);
+        }
+
+        .hero::after {
+            content: "";
+            position: absolute;
+            width: 260px;
+            height: 260px;
+            border: 1px solid rgba(255,255,255,.15);
+            border-radius: 50%;
+            right: -65px;
+            top: -125px;
+            box-shadow: 0 0 0 30px rgba(255,255,255,.04),
+                        0 0 0 65px rgba(255,255,255,.035);
+        }
+
+        .hero-content { position: relative; z-index: 1; }
+
+        .eyebrow {
+            color: #d9d6ff;
+            font-size: 12px;
+            font-weight: 800;
+            letter-spacing: 1.7px;
+            text-transform: uppercase;
+        }
+
+        .hero h1 {
+            margin: 12px 0 8px;
+            font-size: clamp(26px, 4vw, 38px);
+            line-height: 1.2;
+        }
+
+        .hero p {
+            margin: 0;
+            max-width: 620px;
+            color: #e4e2ff;
+            line-height: 1.7;
+            font-size: 14px;
+        }
+
+        .hero-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            margin-top: 24px;
+        }
+
+        .hero-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 9px;
+            padding: 12px 17px;
+            border-radius: 10px;
+            font-size: 13px;
+            font-weight: 800;
+            background: #fff;
+            color: #3930a8;
+        }
+
+        .hero-btn.secondary {
+            color: #fff;
+            background: rgba(255,255,255,.12);
+            border: 1px solid rgba(255,255,255,.35);
+        }
+
+        .section-heading {
+            margin: 30px 0 15px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .section-heading h2 {
+            margin: 0;
+            font-size: 18px;
+            font-weight: 800;
+        }
+
+        .section-heading p {
+            margin: 5px 0 0;
+            color: var(--muted);
+            font-size: 12px;
+        }
+
+        .metrics {
+            display: grid;
+            grid-template-columns: repeat(5, minmax(0, 1fr));
+            gap: 15px;
+        }
+
+        .metric {
+            min-width: 0;
+            padding: 20px;
+            border: 1px solid var(--line);
+            border-radius: 16px;
+            background: var(--surface);
+            box-shadow: var(--shadow);
+        }
+
+        .metric-icon {
+            width: 38px;
+            height: 38px;
+            display: grid;
+            place-items: center;
+            border-radius: 11px;
+            color: var(--primary);
+            background: #eeedff;
+            margin-bottom: 15px;
+        }
+
+        .metric span {
+            display: block;
+            color: var(--muted);
+            font-size: 11px;
+            font-weight: 700;
+        }
+
+        .metric strong {
+            display: block;
+            margin-top: 7px;
+            color: var(--ink);
+            font-size: 25px;
+            font-weight: 800;
+            overflow-wrap: anywhere;
+        }
+
+        .metric small {
+            display: block;
+            margin-top: 5px;
+            color: #94a3b8;
+            font-size: 10px;
+        }
+
+        .content-grid {
+            display: grid;
+            grid-template-columns: minmax(0, 1.6fr) minmax(250px, .8fr);
+            gap: 18px;
+            margin-top: 20px;
+        }
+
+        .panel {
+            min-width: 0;
+            padding: 22px;
+            border: 1px solid var(--line);
+            border-radius: 17px;
+            background: #fff;
+            box-shadow: var(--shadow);
+        }
+
+        .panel h2 {
+            margin: 0 0 18px;
+            font-size: 16px;
+            color: var(--ink);
+        }
+
+        .table-wrap { overflow-x: auto; }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            min-width: 510px;
+        }
+
+        th {
+            padding: 12px 10px;
+            text-align: left;
+            color: #64748b;
+            background: #f8fafc;
+            font-size: 10px;
+            text-transform: uppercase;
+            letter-spacing: .5px;
+        }
+
+        td {
+            padding: 14px 10px;
+            border-bottom: 1px solid #edf0f5;
+            color: #334155;
+            font-size: 12px;
+            font-weight: 600;
+        }
+
+        .exercise-name { text-transform: capitalize; }
+
+        .score {
+            display: inline-block;
+            padding: 5px 8px;
+            border-radius: 7px;
+            background: #e8f8f1;
+            color: #087b58;
+            font-size: 11px;
+        }
+
+        .empty {
+            text-align: center;
+            padding: 28px 10px;
+            color: var(--muted);
+            line-height: 1.7;
+        }
+
+        .profile-card {
+            display: flex;
+            align-items: center;
+            gap: 13px;
+            padding: 15px;
+            background: #f8f9ff;
+            border: 1px solid #ecebff;
+            border-radius: 13px;
+        }
+
+        .avatar {
+            flex: 0 0 46px;
+            width: 46px;
+            height: 46px;
+            display: grid;
+            place-items: center;
+            border-radius: 14px;
+            background: var(--primary);
+            color: #fff;
+            font-size: 17px;
+            font-weight: 800;
+        }
+
+        .profile-card strong {
+            display: block;
+            font-size: 13px;
+            color: var(--ink);
+        }
+
+        .profile-card span {
+            display: block;
+            margin-top: 4px;
+            color: var(--muted);
+            font-size: 11px;
+        }
+
+        .quick-links {
+            display: grid;
+            gap: 10px;
+            margin-top: 17px;
+        }
+
+        .quick-link {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            padding: 13px;
+            border: 1px solid var(--line);
+            border-radius: 11px;
+            color: #334155;
+            font-size: 12px;
+            font-weight: 700;
+        }
+
+        .quick-link:hover {
+            border-color: #c8c4ff;
+            background: #fafaff;
+        }
+
+        .quick-link span {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .quick-link i:first-child { color: var(--primary); }
+
+        .flash {
+            padding: 12px 15px;
+            margin-bottom: 14px;
+            border-radius: 10px;
+            font-size: 13px;
+            font-weight: 600;
+        }
+
+        .flash.success { background: #e8f8f1; color: #087b58; }
+        .flash.error { background: #fff0f0; color: #b42332; }
+
+        .footer {
+            text-align: center;
+            color: #94a3b8;
+            font-size: 11px;
+            margin-top: 28px;
+        }
+
+        @media (max-width: 950px) {
+            .metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+        }
+
+        @media (max-width: 700px) {
+            .content-grid { grid-template-columns: 1fr; }
+            .hero { padding: 25px; }
+            .container { margin-top: 20px; }
+        }
+
+        @media (max-width: 520px) {
+            .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .metric { padding: 15px; }
+            .metric strong { font-size: 22px; }
+            .welcome-user { display: none; }
+            .topbar { padding: 12px 4%; }
+            .brand { font-size: 17px; }
+            .hero h1 { font-size: 27px; }
+        }
+    </style>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/theme-toggle.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/premium-ui.css') }}">
+</head>
+<body>
+
+<header class="topbar">
+    <a class="brand" href="{{ url_for('student_dashboard') }}">
+        <span class="brand-icon"><i class="fas fa-person-running"></i></span>
+        PostureAI
+    </a>
+
+    <div class="top-actions">
+        <span class="welcome-user">Student Workspace</span>
+        <form class="logout-form" method="POST" action="{{ url_for('logout') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button class="logout-btn" type="submit">
+                <i class="fas fa-right-from-bracket"></i> Logout
+            </button>
+        </form>
+    </div>
+</header>
+
+<main class="container">
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% for category, message in messages %}
+            <div class="flash {{ category }}">{{ message }}</div>
+        {% endfor %}
+    {% endwith %}
+
+    <section class="hero">
+        <div class="hero-content">
+            <div class="eyebrow">Your personal fitness workspace</div>
+            <h1>Welcome back, {{ display_name }}!</h1>
+            <p>
+                Track your workouts, improve your exercise form, and build
+                consistent training habits with your AI posture assistant.
+            </p>
+            <div class="hero-actions">
+                <a class="hero-btn" href="{{ url_for('exercise_page') }}">
+                    <i class="fas fa-play"></i> Start Training
+                </a>
+                <a class="hero-btn secondary" href="{{ url_for('analytics_page') }}">
+                    <i class="fas fa-chart-line"></i> View Analytics
+                </a>
+            </div>
+        </div>
+    </section>
+
+    <div class="section-heading">
+        <div>
+            <h2>Your Training Overview</h2>
+            <p>Statistics from your saved workout sessions.</p>
+        </div>
+    </div>
+
+    <section class="metrics">
+        <article class="metric">
+            <div class="metric-icon"><i class="fas fa-dumbbell"></i></div>
+            <span>Total Workouts</span>
+            <strong>{{ statistics.total_workouts }}</strong>
+            <small>Completed sessions</small>
+        </article>
+
+        <article class="metric">
+            <div class="metric-icon"><i class="fas fa-repeat"></i></div>
+            <span>Total Repetitions</span>
+            <strong>{{ statistics.total_reps }}</strong>
+            <small>Saved repetitions</small>
+        </article>
+
+        <article class="metric">
+            <div class="metric-icon"><i class="fas fa-clock"></i></div>
+            <span>Training Time</span>
+            <strong>{{ statistics.total_seconds // 60 }}</strong>
+            <small>Minutes recorded</small>
+        </article>
+
+        <article class="metric">
+            <div class="metric-icon"><i class="fas fa-bullseye"></i></div>
+            <span>Average Form</span>
+            <strong>{{ "%.1f"|format(statistics.average_form_score) }}%</strong>
+            <small>Across saved workouts</small>
+        </article>
+
+        <article class="metric">
+            <div class="metric-icon"><i class="fas fa-trophy"></i></div>
+            <span>Personal Best</span>
+            <strong>{{ statistics.personal_best_reps }}</strong>
+            <small>Repetitions in one session</small>
+        </article>
+    </section>
+
+    <section class="content-grid">
+        <div class="panel">
+            <h2><i class="fas fa-history"></i> Recent Workouts</h2>
+
+            {% if workouts %}
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Exercise</th>
+                                <th>Reps</th>
+                                <th>Duration</th>
+                                <th>Form</th>
+                                <th>Completed</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for workout in workouts %}
+                            <tr>
+                                <td class="exercise-name">
+                                    {{ workout.exercise|replace('_', ' ') }}
+                                </td>
+                                <td>{{ workout.reps }}</td>
+                                <td>{{ workout.duration_seconds // 60 }}m {{ workout.duration_seconds % 60 }}s</td>
+                                <td><span class="score">{{ "%.1f"|format(workout.form_score) }}%</span></td>
+                                <td>{{ workout.completed_at }}</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% else %}
+                <div class="empty">
+                    <i class="fas fa-clipboard-list" style="font-size:28px;color:#a5a0ed"></i>
+                    <p>You have no saved workouts yet.</p>
+                    <a href="{{ url_for('exercise_page') }}">Start your first workout</a>
+                </div>
+            {% endif %}
+        </div>
+
+        <aside class="panel">
+            <h2><i class="fas fa-user-circle"></i> Your Profile</h2>
+
+            <div class="profile-card">
+                <div class="avatar">
+                    {{ display_name[:1]|upper }}
+                </div>
+                <div>
+                    <strong>{{ display_name }}</strong>
+                    <span>{{ student.username }}</span>
+                </div>
+            </div>
+
+            <div class="quick-links">
+                <a class="quick-link" href="{{ url_for('exercise_page') }}">
+                    <span><i class="fas fa-camera"></i> Live Exercise Studio</span>
+                    <i class="fas fa-chevron-right"></i>
+                </a>
+                <a class="quick-link" href="{{ url_for('history') }}">
+                    <span><i class="fas fa-clock-rotate-left"></i> Workout History</span>
+                    <i class="fas fa-chevron-right"></i>
+                </a>
+                <a class="quick-link" href="{{ url_for('student_profile') }}">
+                    <span><i class="fas fa-user-pen"></i> Profile & Password Settings</span>
+                    <i class="fas fa-chevron-right"></i>
+                </a>
+                <a class="quick-link" href="{{ url_for('analytics_page') }}">
+                    <span><i class="fas fa-chart-column"></i> My Analytics</span>
+                    <i class="fas fa-chevron-right"></i>
+                </a>
+            </div>
+        </aside>
+    </section>
+
+    <div class="footer">
+        PostureAI Ã‚Â· Personal Student Workspace Ã‚Â· Your workout data is private to your account.
+    </div>
+
+</main>
+    {% include "_chatbot_widget.html" %}
+<script defer src="{{ url_for('static', filename='js/theme-toggle.js') }}"></script>
+</body>
+</html>
+
+

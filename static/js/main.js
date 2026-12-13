@@ -1,4 +1,12 @@
 /**
+ * Read the server-generated CSRF token for protected requests.
+ */
+function getCsrfToken() {
+    const tokenElement = document.querySelector('meta[name="csrf-token"]');
+    return tokenElement ? tokenElement.getAttribute('content') : '';
+}
+
+/**
  * main.js - Frontend JavaScript for Exercise Posture Analysis
  * Handles real-time dashboard updates and exercise switching
  */
@@ -15,7 +23,7 @@ function setExercise(exercise) {
 
     fetch('/set_exercise', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'X-CSRFToken': getCsrfToken() },
         body: JSON.stringify({ exercise: exercise })
     })
     .then(response => response.json())
@@ -50,7 +58,7 @@ function changeExercise() {
 function resetCounter() {
     fetch('/reset_counter', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' }
+        headers: { 'Content-Type': 'application/json', 'X-CSRFToken': getCsrfToken() }
     })
     .then(response => response.json())
     .then(() => {
@@ -181,6 +189,98 @@ function renderAngles(angles) {
 /**
  * Update dashboard with latest analysis data
  */
+
+function updateSafetyMonitor(data) {
+    const reminder = document.getElementById('safetyReminder');
+    const message = document.getElementById('safetyReminderText');
+
+    if (!reminder) return;
+
+    const paused = Boolean(workoutPaused || data.workout_paused);
+    const poseVisible = Boolean(data.pose_detected);
+
+    // Only monitor an active, unpaused workout.
+    // Static exercises such as Plank are not judged by repetition activity.
+    if (!workoutActive || paused || poseVisible) {
+        safetyPoseLostSince = null;
+        safetyDismissedUntil = 0;
+        reminder.hidden = true;
+        return;
+    }
+
+    const now = Date.now();
+
+    if (safetyPoseLostSince === null) {
+        safetyPoseLostSince = now;
+    }
+
+    const lostDuration = now - safetyPoseLostSince;
+
+    if (lostDuration < SAFETY_POSE_LOSS_DELAY_MS) {
+        return;
+    }
+
+    if (now < safetyDismissedUntil) {
+        reminder.hidden = true;
+        return;
+    }
+
+    reminder.hidden = false;
+
+    if (message) {
+        message.textContent =
+            'Camera cannot see your body clearly. Check your position and step back into frame. Your workout is still running.';
+    }
+
+    if (
+        safetyVoiceEnabled &&
+        ('speechSynthesis' in window) &&
+        now - safetyLastAnnouncement >= SAFETY_ANNOUNCEMENT_COOLDOWN_MS
+    ) {
+        window.speechSynthesis.cancel();
+
+        const announcement = new SpeechSynthesisUtterance(
+            'Please check your camera position. Your body is not visible clearly.'
+        );
+
+        announcement.rate = 0.95;
+        announcement.pitch = 1;
+        announcement.volume = 0.85;
+
+        window.speechSynthesis.speak(announcement);
+        safetyLastAnnouncement = now;
+    }
+}
+
+function toggleSafetyVoice() {
+    safetyVoiceEnabled = !safetyVoiceEnabled;
+
+    const button = document.getElementById('safetyVoiceToggle');
+
+    if (button) {
+        button.textContent = safetyVoiceEnabled ? 'Voice: On' : 'Voice: Off';
+    }
+
+    if (!safetyVoiceEnabled && 'speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+    }
+}
+
+function dismissSafetyReminder() {
+    safetyDismissedUntil = Date.now() + 60000;
+
+    const reminder = document.getElementById('safetyReminder');
+
+    if (reminder) {
+        reminder.hidden = true;
+    }
+
+    if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+    }
+}
+
+
 function updateDashboard() {
     fetch('/get_analysis')
         .then(response => {
@@ -188,6 +288,8 @@ function updateDashboard() {
             return response.json();
         })
         .then(data => {
+            updateSafetyMonitor(data);
+
             // Update rep count with animation
             const repCountEl = document.getElementById('repCount');
             if (repCountEl) {
@@ -208,6 +310,21 @@ function updateDashboard() {
             if (stageBadgeEl) {
                 const stage = (data.stage || 'READY').toUpperCase();
                 stageBadgeEl.textContent = stage;
+            }
+
+            // Update Plank hold-time display
+            const holdSecondsEl = document.getElementById('holdSeconds');
+            if (holdSecondsEl) {
+                holdSecondsEl.textContent = Math.floor(
+                    Number(data.hold_seconds || 0)
+                );
+            }
+
+            const holdStatusEl = document.getElementById('holdStatus');
+            if (holdStatusEl) {
+                holdStatusEl.textContent = Number(data.hold_seconds || 0) > 0
+                    ? 'HOLD TRACKING'
+                    : 'WAITING';
             }
 
             // Update form score
@@ -247,3 +364,293 @@ document.addEventListener('DOMContentLoaded', () => {
         svg.prepend(defs);
     }
 });
+
+
+// POSTUREAI WORKOUT SESSION CONTROLS
+
+let workoutActive = false;
+let workoutPaused = false;
+let workoutElapsedSeconds = 0;
+let workoutTimerInterval = null;
+let safetyPoseLostSince = null;
+let safetyLastAnnouncement = 0;
+let safetyDismissedUntil = 0;
+let safetyVoiceEnabled = true;
+
+const SAFETY_POSE_LOSS_DELAY_MS = 12000;
+const SAFETY_ANNOUNCEMENT_COOLDOWN_MS = 60000;
+
+function formatWorkoutTime(totalSeconds) {
+    const safeSeconds = Math.max(0, Math.floor(Number(totalSeconds) || 0));
+    const minutes = Math.floor(safeSeconds / 60);
+    const seconds = safeSeconds % 60;
+
+    return String(minutes).padStart(2, '0') + ':' +
+           String(seconds).padStart(2, '0');
+}
+
+function updateWorkoutTimer() {
+    const timer = document.getElementById('workoutTimer');
+
+    if (timer) {
+        timer.textContent = formatWorkoutTime(workoutElapsedSeconds);
+    }
+}
+
+function stopWorkoutTimer() {
+    if (workoutTimerInterval) {
+        clearInterval(workoutTimerInterval);
+        workoutTimerInterval = null;
+    }
+}
+
+function startWorkoutTimer() {
+    if (workoutTimerInterval || !workoutActive || workoutPaused) {
+        return;
+    }
+
+    workoutTimerInterval = setInterval(() => {
+        if (!workoutActive || workoutPaused) {
+            stopWorkoutTimer();
+            return;
+        }
+
+        workoutElapsedSeconds += 1;
+        updateWorkoutTimer();
+    }, 1000);
+}
+
+function setWorkoutControls(active, paused = false) {
+    workoutActive = Boolean(active);
+    workoutPaused = workoutActive && Boolean(paused);
+
+    const startButton = document.getElementById('startWorkoutBtn');
+    const pauseButton = document.getElementById('pauseWorkoutBtn');
+    const resumeButton = document.getElementById('resumeWorkoutBtn');
+    const finishButton = document.getElementById('finishWorkoutBtn');
+    const exerciseSelect = document.getElementById('exerciseSelect');
+    const resetButton = document.getElementById('resetBtn');
+    const status = document.getElementById('workoutStatus');
+
+    if (startButton) {
+        startButton.disabled = workoutActive;
+    }
+
+    if (pauseButton) {
+        pauseButton.hidden = !workoutActive || workoutPaused;
+        pauseButton.disabled = !workoutActive || workoutPaused;
+    }
+
+    if (resumeButton) {
+        resumeButton.hidden = !workoutActive || !workoutPaused;
+        resumeButton.disabled = !workoutActive || !workoutPaused;
+    }
+
+    if (finishButton) {
+        finishButton.disabled = !workoutActive;
+    }
+
+    if (exerciseSelect) {
+        exerciseSelect.disabled = workoutActive;
+    }
+
+    if (resetButton) {
+        resetButton.disabled = workoutActive;
+    }
+
+    if (status) {
+        if (!workoutActive) {
+            status.textContent = 'No active workout';
+        } else if (workoutPaused) {
+            status.textContent = 'Workout paused — resume when ready';
+        } else {
+            status.textContent = 'Workout in progress';
+        }
+    }
+
+    if (workoutActive && !workoutPaused) {
+        startWorkoutTimer();
+    } else {
+        stopWorkoutTimer();
+    }
+}
+
+async function postWorkoutAction(endpoint, failureMessage) {
+    const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-CSRFToken': getCsrfToken()
+        },
+        body: JSON.stringify({})
+    });
+
+    const data = await response.json();
+
+    if (!response.ok || data.status !== 'success') {
+        throw new Error(data.message || failureMessage);
+    }
+
+    return data;
+}
+
+async function startWorkout() {
+    safetyVoiceEnabled = true;
+    safetyLastAnnouncement = 0;
+
+    const voiceButton = document.getElementById('safetyVoiceToggle');
+    if (voiceButton) voiceButton.textContent = 'Voice: On';
+
+    const button = document.getElementById('startWorkoutBtn');
+
+    if (button) button.disabled = true;
+
+    try {
+        const data = await postWorkoutAction(
+            '/start_workout',
+            'Could not start workout.'
+        );
+
+        workoutElapsedSeconds = 0;
+        safetyPoseLostSince = null;
+        safetyDismissedUntil = 0;
+        updateWorkoutTimer();
+        setWorkoutControls(true, false);
+
+        const status = document.getElementById('workoutStatus');
+
+        if (status) {
+            const exerciseName = String(
+                data.exercise || currentExercise || 'workout'
+            ).replace(/_/g, ' ');
+
+            status.textContent = 'Workout started — ' + exerciseName;
+        }
+
+    } catch (error) {
+        if (button) button.disabled = false;
+        alert(error.message);
+    }
+}
+
+async function pauseWorkout() {
+    if (!workoutActive || workoutPaused) return;
+
+    const button = document.getElementById('pauseWorkoutBtn');
+    if (button) button.disabled = true;
+
+    try {
+        await postWorkoutAction(
+            '/pause_workout',
+            'Could not pause workout.'
+        );
+
+        setWorkoutControls(true, true);
+
+    } catch (error) {
+        if (button) button.disabled = false;
+        alert(error.message);
+    }
+}
+
+async function resumeWorkout() {
+    if (!workoutActive || !workoutPaused) return;
+
+    const button = document.getElementById('resumeWorkoutBtn');
+    if (button) button.disabled = true;
+
+    try {
+        await postWorkoutAction(
+            '/resume_workout',
+            'Could not resume workout.'
+        );
+
+        setWorkoutControls(true, false);
+
+    } catch (error) {
+        if (button) button.disabled = false;
+        alert(error.message);
+    }
+}
+
+async function finishWorkout() {
+    if (!workoutActive) return;
+
+    if (!confirm('Finish this workout and save the session?')) {
+        return;
+    }
+
+    const button = document.getElementById('finishWorkoutBtn');
+    if (button) button.disabled = true;
+
+    try {
+        const data = await postWorkoutAction(
+            '/finish_workout',
+            'Could not save workout.'
+        );
+
+        const savedWorkout = data.workout || data;
+
+        setWorkoutControls(false, false);
+
+        safetyPoseLostSince = null;
+        safetyDismissedUntil = 0;
+        const safetyReminder = document.getElementById('safetyReminder');
+        if (safetyReminder) safetyReminder.hidden = true;
+        if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+
+        workoutElapsedSeconds = 0;
+        updateWorkoutTimer();
+
+        const status = document.getElementById('workoutStatus');
+
+        if (status) {
+            status.textContent = 'Workout saved successfully!';
+        }
+
+        alert(
+            'Workout saved successfully!\n\n' +
+            'Exercise: ' + (
+                savedWorkout.exercise || currentExercise || 'Workout'
+            ) + '\n' +
+            'Repetitions: ' + (savedWorkout.reps ?? 0) + '\n' +
+            'Duration: ' + (savedWorkout.duration_seconds ?? 0) +
+            ' seconds\n' +
+            'Hold time: ' + (savedWorkout.hold_seconds ?? 0) +
+            ' seconds'
+        );
+
+    } catch (error) {
+        if (button) button.disabled = false;
+        alert(error.message);
+    }
+}
+
+async function restoreWorkoutStatus() {
+    try {
+        const response = await fetch('/workout_status');
+
+        if (!response.ok) return;
+
+        const data = await response.json();
+
+        if (data.active) {
+            workoutElapsedSeconds = Math.max(
+                0,
+                Number(data.duration_seconds || 0)
+            );
+
+            updateWorkoutTimer();
+
+            setWorkoutControls(true, Boolean(data.paused));
+
+        } else {
+            setWorkoutControls(false, false);
+        }
+
+    } catch (error) {
+        console.warn('Could not restore workout status:', error);
+    }
+}
+
+document.addEventListener('DOMContentLoaded', restoreWorkoutStatus);

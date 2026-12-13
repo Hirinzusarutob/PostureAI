@@ -43,3 +43,59 @@ build/
 *.egg-info/
 
 .venv312/
+
+# Local Flask session secret
+.postureai_secret
+
+# Local virtual environments
+.venv*/
+venv*/
+env*/
+
+# Local backups
+_backups/
+
+# Local databases
+data/*.db
+data/*.sqlite
+data/*.sqlite3
+
+# Local environment and secrets
+.env
+.env.*
+!.env.example
+.postureai_secret
+
+# Temporary development and verification scripts (project root only)
+/inspect_*.py
+/verify_*.py
+/test_*.py
+/patch_*.py
+/apply_*.py
+/_step_*.py
+/_patch_*.py
+/_verify_*.py
+/_fix_*.py
+/auth_preflight.py
+/auth_code_inspection.py
+/auth_remaining_inspection.py
+
+# Accidental terminal-output files
+/ntent web_app.py
+/t Diff saved successfully. -ForegroundColor Green
+/erssudhaOneDriveDesktopPostureAI*
+
+# Additional one-time development helpers
+/_correct_*.py
+/_inspect_*.py
+/fix_*.py
+
+# One-time project modification scripts (do not deploy)
+ /install_analytics_routes.py
+ /integrate_authentication.py
+ /standardize_profile_schema.py
+
+# One-time project modification scripts (do not deploy)
+/install_analytics_routes.py
+/integrate_authentication.py
+/standardize_profile_schema.py

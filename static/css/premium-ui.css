@@ -1,0 +1,335 @@
+﻿/* =========================================================
+   POSTUREAI — PREMIUM VISUAL SYSTEM
+   Shared enhancement layer. Existing page functionality
+   and original dark theme are intentionally preserved.
+   ========================================================= */
+
+:root {
+    --pa-surface: #ffffff;
+    --pa-page: #f3f6fb;
+    --pa-ink: #182438;
+    --pa-muted: #64748b;
+    --pa-border: #e3eaf3;
+    --pa-primary: #6655d9;
+    --pa-blue: #3988e8;
+    --pa-shadow: 0 12px 34px rgba(34, 53, 82, .075);
+    --pa-shadow-hover: 0 18px 42px rgba(34, 53, 82, .12);
+    --pa-radius: 20px;
+}
+
+html[data-theme="light"] body {
+    background: var(--pa-page);
+    color: var(--pa-ink);
+    -webkit-font-smoothing: antialiased;
+}
+
+html[data-theme="light"] .topbar,
+html[data-theme="light"] .navbar {
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    border-bottom: 1px solid var(--pa-border);
+}
+
+html[data-theme="light"] .container,
+html[data-theme="light"] .admin-wrap,
+html[data-theme="light"] .analytics-container,
+html[data-theme="light"] .history-container {
+    width: min(1240px, calc(100% - 40px));
+    margin-left: auto;
+    margin-right: auto;
+}
+
+html[data-theme="light"] .metric,
+html[data-theme="light"] .panel,
+html[data-theme="light"] .metric-card,
+html[data-theme="light"] .chart-card,
+html[data-theme="light"] .insight-card,
+html[data-theme="light"] .history-stat,
+html[data-theme="light"] .history-panel,
+html[data-theme="light"] .profile-card,
+html[data-theme="light"] .video-panel,
+html[data-theme="light"] .dash-card {
+    border: 1px solid var(--pa-border);
+    border-radius: var(--pa-radius);
+    box-shadow: var(--pa-shadow);
+    transition: transform .22s ease, box-shadow .22s ease,
+                border-color .22s ease;
+}
+
+html[data-theme="light"] .metric:hover,
+html[data-theme="light"] .metric-card:hover,
+html[data-theme="light"] .history-stat:hover {
+    transform: translateY(-3px);
+    box-shadow: var(--pa-shadow-hover);
+    border-color: #d4dafa;
+}
+
+html[data-theme="light"] .panel,
+html[data-theme="light"] .chart-card,
+html[data-theme="light"] .insight-card,
+html[data-theme="light"] .history-panel {
+    background: var(--pa-surface);
+}
+
+html[data-theme="light"] .metric strong,
+html[data-theme="light"] .metric-card strong,
+html[data-theme="light"] .admin-head h1,
+html[data-theme="light"] .analytics-heading h1,
+html[data-theme="light"] .history-heading h1 {
+    letter-spacing: -.035em;
+}
+
+html[data-theme="light"] .hero {
+    border-radius: 26px;
+    box-shadow: 0 18px 45px rgba(63, 68, 160, .13);
+    overflow: hidden;
+}
+
+html[data-theme="light"] .section-heading {
+    margin-top: 34px;
+}
+
+html[data-theme="light"] .quick-link {
+    border: 1px solid transparent;
+    border-radius: 13px;
+    transition: background .2s ease, border-color .2s ease,
+                transform .2s ease;
+}
+
+html[data-theme="light"] .quick-link:hover {
+    background: #f4f3ff;
+    border-color: #e5e1ff;
+    transform: translateX(3px);
+}
+
+html[data-theme="light"] .action,
+html[data-theme="light"] .hero-btn,
+html[data-theme="light"] .analytics-refresh,
+html[data-theme="light"] .history-refresh,
+html[data-theme="light"] .logout-btn,
+html[data-theme="light"] .logout-button {
+    transition: transform .2s ease, box-shadow .2s ease,
+                filter .2s ease;
+}
+
+html[data-theme="light"] .action:hover,
+html[data-theme="light"] .hero-btn:hover,
+html[data-theme="light"] .analytics-refresh:hover,
+html[data-theme="light"] .history-refresh:hover,
+html[data-theme="light"] .logout-btn:hover,
+html[data-theme="light"] .logout-button:hover {
+    transform: translateY(-2px);
+    filter: brightness(1.035);
+    box-shadow: 0 8px 20px rgba(52, 75, 120, .13);
+}
+
+html[data-theme="light"] table {
+    border-collapse: separate;
+    border-spacing: 0;
+}
+
+html[data-theme="light"] th {
+    font-size: 11px;
+    letter-spacing: .055em;
+    text-transform: uppercase;
+}
+
+html[data-theme="light"] td,
+html[data-theme="light"] th {
+    border-bottom-color: #edf1f6;
+}
+
+html[data-theme="light"] input,
+html[data-theme="light"] select,
+html[data-theme="light"] textarea {
+    border-radius: 11px;
+    transition: border-color .2s ease, box-shadow .2s ease;
+}
+
+html[data-theme="light"] input:focus,
+html[data-theme="light"] select:focus,
+html[data-theme="light"] textarea:focus {
+    outline: none;
+    border-color: #8174e8 !important;
+    box-shadow: 0 0 0 4px rgba(102, 85, 217, .11);
+}
+
+html[data-theme="light"] .exercise-layout {
+    gap: 22px;
+}
+
+html[data-theme="light"] .video-panel,
+html[data-theme="light"] .dashboard-panel {
+    min-width: 0;
+}
+
+html[data-theme="light"] .video-wrapper {
+    border-radius: 17px;
+    overflow: hidden;
+}
+
+html[data-theme="light"] .dash-card {
+    background: #ffffff;
+}
+
+html[data-theme="light"] .theme-toggle {
+    border: 1px solid #e0e7f1;
+    box-shadow: 0 8px 24px rgba(34, 53, 82, .12);
+}
+
+html[data-theme="light"] button:focus-visible,
+html[data-theme="light"] a:focus-visible {
+    outline: 3px solid rgba(102, 85, 217, .38);
+    outline-offset: 3px;
+}
+
+@media (max-width: 760px) {
+    html[data-theme="light"] .container,
+    html[data-theme="light"] .admin-wrap,
+    html[data-theme="light"] .analytics-container,
+    html[data-theme="light"] .history-container {
+        width: min(100% - 26px, 1240px);
+    }
+
+    html[data-theme="light"] .metric,
+    html[data-theme="light"] .metric-card,
+    html[data-theme="light"] .panel,
+    html[data-theme="light"] .chart-card,
+    html[data-theme="light"] .insight-card,
+    html[data-theme="light"] .history-panel {
+        border-radius: 16px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    html[data-theme="light"] *,
+    html[data-theme="light"] *::before,
+    html[data-theme="light"] *::after {
+        scroll-behavior: auto !important;
+        transition-duration: .01ms !important;
+        animation-duration: .01ms !important;
+    }
+}
+
+
+/* =========================================================
+   POSTUREAI — STUDENT WORKSPACE REFINEMENT
+   Light theme only. No HTML, JavaScript or backend changes.
+   ========================================================= */
+
+html[data-theme="light"] .metrics {
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    gap: 18px;
+    align-items: stretch;
+}
+
+html[data-theme="light"] .metrics .metric {
+    min-height: 155px;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+    background: linear-gradient(160deg, #ffffff, #fbfcff);
+}
+
+html[data-theme="light"] .metrics .metric-icon {
+    width: 42px;
+    height: 42px;
+    border-radius: 13px;
+    background: linear-gradient(135deg, #eeedff, #e8f1ff);
+    color: #5145cd;
+}
+
+html[data-theme="light"] .content-grid {
+    align-items: start;
+    gap: 22px;
+    margin-top: 24px;
+}
+
+html[data-theme="light"] .content-grid > .panel {
+    padding: 24px;
+    background: #ffffff;
+    border: 1px solid #e5eaf2;
+    border-radius: 19px;
+    box-shadow: 0 12px 34px rgba(34, 53, 82, .055);
+}
+
+html[data-theme="light"] .content-grid > .panel h2 {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding-bottom: 15px;
+    border-bottom: 1px solid #edf1f7;
+}
+
+html[data-theme="light"] .content-grid > .panel h2 i {
+    color: #6655d9;
+}
+
+html[data-theme="light"] .content-grid table tbody tr {
+    transition: background .18s ease;
+}
+
+html[data-theme="light"] .content-grid table tbody tr:hover {
+    background: #f7f8ff;
+}
+
+html[data-theme="light"] .content-grid table td {
+    padding-top: 15px;
+    padding-bottom: 15px;
+}
+
+html[data-theme="light"] .profile-card {
+    background: linear-gradient(135deg, #f7f6ff, #f4f8ff);
+    border-color: #e7e5ff;
+    border-radius: 15px;
+    padding: 17px;
+}
+
+html[data-theme="light"] .profile-card .avatar {
+    box-shadow: 0 6px 15px rgba(81, 69, 205, .2);
+}
+
+html[data-theme="light"] .quick-links {
+    gap: 11px;
+}
+
+html[data-theme="light"] .quick-link {
+    min-height: 48px;
+    padding: 14px;
+    background: #ffffff;
+    border-color: #e8edf5;
+}
+
+html[data-theme="light"] .quick-link:hover {
+    background: #f6f5ff;
+    border-color: #dcd8ff;
+}
+
+html[data-theme="light"] .footer {
+    padding: 18px 12px;
+    color: #8491a5;
+    line-height: 1.7;
+}
+
+@media (max-width: 760px) {
+    html[data-theme="light"] .metrics {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+    }
+
+    html[data-theme="light"] .content-grid > .panel {
+        padding: 18px;
+    }
+}
+
+@media (max-width: 420px) {
+    html[data-theme="light"] .metrics {
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+    }
+
+    html[data-theme="light"] .metrics .metric {
+        padding: 14px;
+        min-height: 140px;
+    }
+}

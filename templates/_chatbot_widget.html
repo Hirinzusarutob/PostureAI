@@ -1,0 +1,95 @@
+{% if current_user %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/chatbot.css') }}">
+
+<div
+    id="postureaiChatbot"
+    class="posture-chatbot"
+    data-message-url="{{ url_for('api_chatbot_message') }}"
+    data-history-url="{{ url_for('api_chatbot_history') }}"
+    data-csrf-token="{{ csrf_token() }}"
+>
+    <button
+        type="button"
+        id="chatbotLauncher"
+        class="chatbot-launcher"
+        aria-label="Open PostureAI Coach"
+        aria-expanded="false"
+    >
+        <span class="chatbot-launcher-icon">✦</span>
+        <span class="chatbot-launcher-label">AI Coach</span>
+    </button>
+
+    <section
+        id="chatbotPanel"
+        class="chatbot-panel"
+        aria-label="Coach Nova AI Assistant"
+        hidden
+    >
+        <header class="chatbot-header">
+            <div class="chatbot-brand">
+                <div class="chatbot-avatar">✦</div>
+                <div>
+                    <strong>Coach Nova</strong>
+                    <small><span class="chatbot-online-dot"></span> Local AI assistant</small>
+                </div>
+            </div>
+
+            <div class="chatbot-header-actions">
+                <button type="button" id="chatbotClear" title="Clear conversation" aria-label="Clear conversation">⌫</button>
+                <button type="button" id="chatbotClose" title="Close chat" aria-label="Close chat">×</button>
+            </div>
+        </header>
+
+        <div class="chatbot-intro">
+            Your personal fitness and posture assistant. Ask about exercises, form, and your workout progress.
+        </div>
+
+        <div
+            id="chatbotMessages"
+            class="chatbot-messages"
+            aria-live="polite"
+            aria-relevant="additions"
+        >
+            <div class="chatbot-welcome">
+                <div class="chatbot-welcome-icon">✦</div>
+                <strong>Hello! I'm Coach Nova, your PostureAI fitness assistant.</strong>
+                <p>How can I help with your fitness journey today?</p>
+            </div>
+        </div>
+
+        <div class="chatbot-quick-prompts">
+            <button type="button" data-prompt="Give me tips for maintaining correct squat form.">Squat form</button>
+            <button type="button" data-prompt="Explain how I can improve my posture during exercise.">Posture tips</button>
+            <button type="button" data-prompt="Suggest a safe beginner workout routine.">Beginner routine</button>
+        </div>
+
+        <div id="chatbotStatus" class="chatbot-status" role="status"></div>
+
+        <form id="chatbotForm" class="chatbot-input-area">
+            <textarea
+                id="chatbotInput"
+                rows="1"
+                maxlength="1200"
+                placeholder="Ask your AI fitness coach..."
+                aria-label="Message your AI coach"
+                required
+            ></textarea>
+
+            <div class="chatbot-input-actions">
+                <div class="chatbot-voice-actions">
+                    <button type="button" id="chatbotMic" title="Voice input" aria-label="Start voice input">🎙</button>
+                    <button type="button" id="chatbotSpeak" title="Toggle voice replies" aria-label="Toggle voice replies" aria-pressed="false">🔈</button>
+                </div>
+                <span class="chatbot-input-hint">Enter to send</span>
+                <button type="submit" id="chatbotSend" class="chatbot-send" aria-label="Send message">➤</button>
+            </div>
+        </form>
+
+        <footer class="chatbot-footer">
+            Powered by your local Ollama AI · Your chat is private to your account
+        </footer>
+    </section>
+</div>
+
+<script src="{{ url_for('static', filename='js/chatbot.js') }}" defer></script>
+{% endif %}

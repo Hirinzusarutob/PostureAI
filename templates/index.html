@@ -8,6 +8,7 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/theme-toggle.css') }}">
 </head>
 <body>
 
@@ -93,24 +94,54 @@
         <div class="exercise-grid">
             {% set exercise_icons = {
                 'squat': 'person-walking',
-                'pushup': 'person-falling',
+                'pushup': 'person',
                 'bicep_curl': 'dumbbell',
-                'lunge': 'person-running',
-                'shoulder_press': 'arrows-up-down'
+                'lunge': 'person-walking',
+                'shoulder_press': 'arrows-up-down',
+                'jumping_jacks': 'person-running',
+                'plank': 'grip-lines',
+                'deadlift': 'weight-hanging',
+                'lateral_raises': 'arrows-left-right',
+                'glute_bridge': 'person',
+                'mountain_climbers': 'mountain',
+                'calf_raises': 'shoe-prints',
+                'front_raises': 'arrow-up',
+                'triceps_extension': 'dumbbell',
+                'side_lunges': 'person-walking'
             } %}
             {% set exercise_descs = {
                 'squat': 'Perfect your squat depth, knee alignment, and back posture',
                 'pushup': 'Maintain body alignment and achieve full push-up depth',
                 'bicep_curl': 'Isolate biceps with correct elbow position',
                 'lunge': 'Balance and proper knee tracking for safer lunges',
-                'shoulder_press': 'Achieve full overhead extension safely'
+                'shoulder_press': 'Achieve full overhead extension safely',
+                'jumping_jacks': 'Coordinate arm raises and foot movement',
+                'plank': 'Maintain a stable body line and track hold duration',
+                'deadlift': 'Practice a controlled hip hinge and neutral posture',
+                'lateral_raises': 'Raise both arms evenly with controlled movement',
+                'glute_bridge': 'Build controlled hip extension and glute engagement',
+                'mountain_climbers': 'Alternate knee drives while maintaining plank posture',
+                'calf_raises': 'Use a controlled heel raise and lowering movement',
+                'front_raises': 'Raise both arms forward with controlled movement',
+                'triceps_extension': 'Track elbow flexion and extension symmetry',
+                'side_lunges': 'Practice lateral movement and knee alignment'
             } %}
             {% set exercise_colors = {
                 'squat': '#00d4ff',
                 'pushup': '#7b2ff7',
                 'bicep_curl': '#ff6b35',
                 'lunge': '#00ff88',
-                'shoulder_press': '#ff2d78'
+                'shoulder_press': '#ff2d78',
+                'jumping_jacks': '#f59e0b',
+                'plank': '#06b6d4',
+                'deadlift': '#8b5cf6',
+                'lateral_raises': '#ec4899',
+                'glute_bridge': '#10b981',
+                'mountain_climbers': '#f97316',
+                'calf_raises': '#6366f1',
+                'front_raises': '#14b8a6',
+                'triceps_extension': '#d946ef',
+                'side_lunges': '#84cc16'
             } %}
             {% for exercise in exercises %}
             <a href="/exercise?type={{ exercise }}" class="exercise-card" id="card-{{ exercise }}"
@@ -234,5 +265,8 @@
             }
         });
     </script>
+    {% include "_chatbot_widget.html" %}
+<script defer src="{{ url_for('static', filename='js/theme-toggle.js') }}"></script>
 </body>
 </html>
+

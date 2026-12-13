@@ -29,7 +29,17 @@ SUPPORTED_EXERCISES = [
     'pushup',
     'bicep_curl',
     'lunge',
-    'shoulder_press'
+    'shoulder_press',
+    'jumping_jacks',
+    'plank',
+    'deadlift',
+    'lateral_raises',
+    'glute_bridge',
+    'mountain_climbers',
+    'calf_raises',
+    'front_raises',
+    'triceps_extension',
+    'side_lunges'
 ]
 
 # ============ ANGLE THRESHOLDS ============

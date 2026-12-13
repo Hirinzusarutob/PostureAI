@@ -1,35 +1,321 @@
+
+from pathlib import Path
+from flask_wtf.csrf import CSRFProtect
 """
-web_app.py - Flask web application for exercise posture analysis
-Provides a browser-based interface with webcam streaming
+web_app.py - PostureAI Flask application
+Existing camera and exercise analysis + SQLite workout history.
 """
+
 import cv2
 import time
 import json
 import numpy as np
-from flask import Flask, render_template, Response, request, jsonify
 import atexit
+import sqlite3
+import secrets
+from functools import wraps
+
+from datetime import datetime
+from flask import (
+    Flask, render_template, Response, request, jsonify,
+    session, redirect, url_for, flash, g
+)
+from analytics_service import get_analytics_data
+
+from auth_database import (
+    create_user,
+    authenticate_user,
+    get_user_by_id,
+    list_students,
+    set_user_active,
+    get_connection,
+    update_student_profile,
+    change_student_password
+)
+
 from utils.pose_detector import PoseDetector
 from utils.feedback_generator import FeedbackGenerator
 from utils.angle_calculator import get_exercise_angles
+
 from exercises.squat_analyzer import SquatAnalyzer
 from exercises.pushup_analyzer import PushupAnalyzer
 from exercises.bicep_curl_analyzer import BicepCurlAnalyzer
 from exercises.lunge_analyzer import LungeAnalyzer
 from exercises.shoulder_press_analyzer import ShoulderPressAnalyzer
+from exercises.advanced_analyzers import ADVANCED_ANALYZERS
+
+from workout_database import (
+    save_workout,
+    get_workout_history,
+    get_workout_statistics,
+    delete_workout
+)
+
+from chatbot_database import (
+    initialize_chatbot_database,
+    save_chat_message,
+    get_chat_history,
+    clear_chat_history,
+    trim_chat_history
+)
+from chatbot_service import (
+    generate_chat_response,
+    ChatbotUnavailableError,
+    ChatbotResponseError
+)
+from collections import defaultdict, deque
+from threading import Lock
+
 from config import (
     CAMERA_INDEX, FRAME_WIDTH, FRAME_HEIGHT,
     SUPPORTED_EXERCISES, TEMPLATES_DIR, STATIC_DIR,
     COLOR_WHITE, COLOR_CORRECT, COLOR_INCORRECT, COLOR_INFO
 )
 
-# Initialize Flask App
-app = Flask(__name__,
-            template_folder=TEMPLATES_DIR,
-            static_folder=STATIC_DIR)
 
-# Global Variables
+app = Flask(
+    __name__,
+    template_folder=TEMPLATES_DIR,
+    static_folder=STATIC_DIR
+)
+
+# Persistent random secret key. Never commit this file.
+SECRET_KEY_PATH = Path(__file__).resolve().parent / ".postureai_secret"
+
+if not SECRET_KEY_PATH.exists():
+    SECRET_KEY_PATH.write_text(secrets.token_hex(32), encoding="utf-8")
+
+app.secret_key = SECRET_KEY_PATH.read_text(encoding="utf-8").strip()
+
+# Protect every unsafe HTTP request (POST, PUT, PATCH, DELETE).
+csrf = CSRFProtect(app)
+app.config.update(
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SAMESITE="Lax",
+    SESSION_COOKIE_SECURE=False,  # Local HTTP development.
+    PERMANENT_SESSION_LIFETIME=28800
+)
+
+
+# Initialize the per-user chatbot conversation store.
+initialize_chatbot_database()
+
+# Lightweight per-process chatbot request rate limiter.
+_chatbot_request_times = defaultdict(deque)
+_chatbot_rate_lock = Lock()
+CHATBOT_RATE_LIMIT = 8
+CHATBOT_RATE_WINDOW_SECONDS = 60
+
+
+def chatbot_rate_limit_exceeded(user_id):
+    now = time.monotonic()
+
+    with _chatbot_rate_lock:
+        requests_for_user = _chatbot_request_times[int(user_id)]
+
+        while (
+            requests_for_user
+            and now - requests_for_user[0] >= CHATBOT_RATE_WINDOW_SECONDS
+        ):
+            requests_for_user.popleft()
+
+        if len(requests_for_user) >= CHATBOT_RATE_LIMIT:
+            return True
+
+        requests_for_user.append(now)
+        return False
+
+
+def build_chatbot_user_context(user):
+    user_id = int(user["id"])
+    is_admin = user.get("role") == "admin"
+
+    statistics = get_workout_statistics(
+        user_id=None if is_admin else user_id,
+        is_admin=is_admin
+    )
+
+    recent = get_workout_history(
+        limit=8,
+        user_id=None if is_admin else user_id,
+        is_admin=is_admin
+    )
+
+    safe_sessions = []
+
+    for workout in recent:
+        safe_sessions.append({
+            "exercise": workout.get("exercise"),
+            "reps": workout.get("reps"),
+            "duration_seconds": workout.get("duration_seconds"),
+            "form_score": workout.get("form_score"),
+            "hold_seconds": workout.get("hold_seconds"),
+            "completed_at": workout.get("completed_at")
+        })
+
+    return {
+        "account_role": "administrator" if is_admin else "student",
+        "workout_statistics": statistics,
+        "recent_workouts": safe_sessions
+    }
+
+
+
+# ==========================================================
+# POSTUREAI AUTHENTICATION AND SESSION MANAGEMENT
+# ==========================================================
+
+def login_required(view):
+    @wraps(view)
+    def wrapped_view(*args, **kwargs):
+        if not getattr(g, "current_user", None):
+            if request.path.startswith("/api/") or request.is_json:
+                return jsonify({
+                    "status": "error",
+                    "message": "Authentication required."
+                }), 401
+
+            return redirect(url_for("login"))
+
+        return view(*args, **kwargs)
+
+    return wrapped_view
+
+
+
+
+def admin_required(view):
+    """Require an authenticated administrator account."""
+    @wraps(view)
+    def wrapped_view(*args, **kwargs):
+        user = getattr(g, "current_user", None)
+
+        if not user:
+            return redirect(url_for("login"))
+
+        if user.get("role") != "admin":
+            flash("Administrator access is required.", "error")
+            return redirect(url_for("exercise_page"))
+
+        return view(*args, **kwargs)
+
+    return wrapped_view
+
+
+@app.before_request
+def load_logged_in_user():
+    user_id = session.get("user_id")
+    g.current_user = None
+
+    if user_id is not None:
+        user = get_user_by_id(user_id)
+
+        if user and user.get("is_active"):
+            g.current_user = user
+        else:
+            session.clear()
+
+
+@app.context_processor
+def inject_current_user():
+    return {"current_user": getattr(g, "current_user", None)}
+
+
+@app.route("/login", methods=["GET", "POST"])
+def login():
+    if getattr(g, "current_user", None):
+        if g.current_user["role"] == "admin":
+            return redirect(url_for("admin_dashboard"))
+        return redirect(url_for("student_dashboard"))
+
+    if request.method == "POST":
+        identifier = request.form.get("username", "").strip()
+        password = request.form.get("password", "")
+
+        user = authenticate_user(identifier, password)
+
+        if user:
+            session.clear()
+            session["user_id"] = user["id"]
+            session.permanent = True
+
+            flash("Welcome back.", "success")
+
+            if user["role"] == "admin":
+                return redirect(url_for("admin_dashboard"))
+
+            return redirect(url_for("student_dashboard"))
+
+        flash("Invalid username/email or password.", "error")
+
+    return render_template("login.html")
+
+
+@app.route("/register", methods=["GET", "POST"])
+def register():
+    if getattr(g, "current_user", None):
+        return redirect(url_for("student_dashboard"))
+
+    if request.method == "POST":
+        username = request.form.get("username", "").strip()
+        email = request.form.get("email", "").strip()
+        full_name = request.form.get("full_name", "").strip()
+        password = request.form.get("password", "")
+        confirm_password = request.form.get("confirm_password", "")
+
+        if password != confirm_password:
+            flash("Passwords do not match.", "error")
+            return render_template("register.html")
+
+        try:
+            # Public registration can ONLY create student accounts.
+            create_user(
+                username=username,
+                email=email,
+                password=password,
+                role="student",
+                full_name=full_name
+            )
+
+            flash("Student account created. Please sign in.", "success")
+            return redirect(url_for("login"))
+
+        except ValueError as error:
+            flash(str(error), "error")
+
+        except sqlite3.IntegrityError:
+            flash("That username or email is already registered.", "error")
+
+    return render_template("register.html")
+
+
+@app.route("/logout", methods=["POST"])
+def logout():
+    global active_workout, camera_owner_id, camera_last_seen
+
+    user = getattr(g, "current_user", None)
+
+    if user and active_workout is not None:
+        if active_workout.get("user_id") == user["id"]:
+            flash(
+                "Finish your active workout before logging out.",
+                "error"
+            )
+            return redirect(url_for("exercise_page"))
+
+    if user and camera_owner_id == user["id"]:
+        camera_owner_id = None
+        camera_last_seen = None
+
+    session.clear()
+    flash("You have been signed out.", "success")
+    return redirect(url_for("login"))
+
+
+# Existing analysis components
 pose_detector = PoseDetector()
 feedback_gen = FeedbackGenerator()
+
 analyzers = {
     'squat': SquatAnalyzer(),
     'pushup': PushupAnalyzer(),
@@ -37,9 +323,23 @@ analyzers = {
     'lunge': LungeAnalyzer(),
     'shoulder_press': ShoulderPressAnalyzer(),
 }
+
+# Register the ten additional rule-based MediaPipe analyzers.
+# Existing five analyzers remain unchanged.
+analyzers.update({
+    exercise_name: analyzer_class()
+    for exercise_name, analyzer_class in ADVANCED_ANALYZERS.items()
+})
+
 current_exercise = 'squat'
 latest_analysis = {}
 camera = None
+
+# Active workout session
+active_workout = None
+camera_owner_id = None
+camera_last_seen = None
+CAMERA_OWNER_TIMEOUT_SECONDS = 60
 
 
 def cleanup_camera():
@@ -48,27 +348,31 @@ def cleanup_camera():
         camera.release()
         print("Camera released.")
 
+
 atexit.register(cleanup_camera)
 
 
 def get_camera():
     """Get or create camera instance."""
     global camera
+
     if camera is None or not camera.isOpened():
         camera = cv2.VideoCapture(CAMERA_INDEX)
         camera.set(cv2.CAP_PROP_FRAME_WIDTH, FRAME_WIDTH)
         camera.set(cv2.CAP_PROP_FRAME_HEIGHT, FRAME_HEIGHT)
+
     return camera
 
 
 def generate_frames():
-    """Generator function for video streaming."""
+    """Generate webcam frames with live posture analysis."""
     global latest_analysis
 
     cap = get_camera()
 
     while True:
         ret, frame = cap.read()
+
         if not ret:
             break
 
@@ -79,15 +383,46 @@ def generate_frames():
 
         if pose_detector.is_pose_detected():
             landmarks = pose_detector.get_all_landmarks()
-            analyzer = analyzers[current_exercise]
-            analysis = analyzer.analyze(landmarks)
-            latest_analysis = analysis
 
-            lm_color = (0, 255, 0) if analysis['is_correct'] else (0, 0, 255)
-            conn_color = (0, 200, 0) if analysis['is_correct'] else (0, 0, 200)
+            workout_paused = (
+                active_workout is not None
+                and active_workout.get('paused', False)
+            )
+
+            if workout_paused:
+                # Freeze analyzer state while paused.
+                # Keep the last valid analysis for visual display.
+                analysis = latest_analysis or {
+                    'is_correct': True,
+                    'feedback': [],
+                    'rep_count': 0,
+                    'stage': 'Paused',
+                    'form_score': 0,
+                    'angles': {},
+                    'hold_seconds': 0.0
+                }
+            else:
+                analyzer = analyzers[current_exercise]
+                analysis = analyzer.analyze(landmarks)
+                latest_analysis = analysis
+
+            lm_color = (
+                (0, 255, 0)
+                if analysis['is_correct']
+                else (0, 0, 255)
+            )
+
+            conn_color = (
+                (0, 200, 0)
+                if analysis['is_correct']
+                else (0, 0, 200)
+            )
 
             frame = pose_detector.draw_landmarks(
-                frame, landmark_color=lm_color, connection_color=conn_color)
+                frame,
+                landmark_color=lm_color,
+                connection_color=conn_color
+            )
 
             frame = feedback_gen.draw_feedback_on_frame(
                 frame,
@@ -98,71 +433,248 @@ def generate_frames():
             )
 
             frame = feedback_gen.draw_angles_on_frame(
-                frame, analysis['angles'], landmarks, frame.shape)
+                frame,
+                analysis['angles'],
+                landmarks,
+                frame.shape
+            )
 
             score = analysis.get('form_score', 100)
             bar_width = int((score / 100) * 200)
-            bar_color = (0, 255, 0) if score > 70 else (0, 165, 255) if score > 40 else (0, 0, 255)
-            cv2.rectangle(frame, (w - 250, 90), (w - 50, 110), (50, 50, 50), -1)
-            cv2.rectangle(frame, (w - 250, 90), (w - 250 + bar_width, 110), bar_color, -1)
-            cv2.putText(frame, f"Form: {score}%", (w - 250, 85),
-                        cv2.FONT_HERSHEY_SIMPLEX, 0.5, COLOR_WHITE, 1)
-        else:
-            cv2.putText(frame, "Step into the camera frame",
-                        (w // 4, h // 2), cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 0, 255), 2)
-            latest_analysis = {}
 
-        ret, buffer = cv2.imencode('.jpg', frame, [cv2.IMWRITE_JPEG_QUALITY, 85])
+            bar_color = (
+                (0, 255, 0) if score > 70
+                else (0, 165, 255) if score > 40
+                else (0, 0, 255)
+            )
+
+            cv2.rectangle(
+                frame, (w - 250, 90), (w - 50, 110),
+                (50, 50, 50), -1
+            )
+
+            cv2.rectangle(
+                frame,
+                (w - 250, 90),
+                (w - 250 + bar_width, 110),
+                bar_color,
+                -1
+            )
+
+            cv2.putText(
+                frame,
+                f"Form: {score}%",
+                (w - 250, 85),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.5,
+                COLOR_WHITE,
+                1
+            )
+
+        else:
+            cv2.putText(
+                frame,
+                "Step into the camera frame",
+                (w // 4, h // 2),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                1,
+                (0, 0, 255),
+                2
+            )
+
+            if not (
+                active_workout is not None
+                and active_workout.get('paused', False)
+            ):
+                latest_analysis = {}
+
+        if (
+            active_workout is not None
+            and active_workout.get('paused', False)
+        ):
+            cv2.rectangle(
+                frame,
+                (20, 20),
+                (300, 65),
+                (30, 30, 30),
+                -1
+            )
+            cv2.putText(
+                frame,
+                "WORKOUT PAUSED",
+                (35, 50),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.8,
+                (0, 200, 255),
+                2
+            )
+
+        ret, buffer = cv2.imencode(
+            '.jpg',
+            frame,
+            [cv2.IMWRITE_JPEG_QUALITY, 85]
+        )
+
+        if not ret:
+            continue
+
         frame_bytes = buffer.tobytes()
 
-        yield (b'--frame\r\n'
-               b'Content-Type: image/jpeg\r\n\r\n' + frame_bytes + b'\r\n')
+        yield (
+            b'--frame\r\n'
+            b'Content-Type: image/jpeg\r\n\r\n'
+            + frame_bytes
+            + b'\r\n'
+        )
 
 
-# ============ ROUTES ============
+# ==========================================================
+# EXISTING PAGE ROUTES
+# ==========================================================
 
 @app.route('/')
 def index():
-    """Home page with exercise selection."""
-    return render_template('index.html', exercises=SUPPORTED_EXERCISES)
+    return render_template(
+        'index.html',
+        exercises=SUPPORTED_EXERCISES
+    )
 
 
 @app.route('/exercise')
+@login_required
 def exercise_page():
-    """Exercise analysis page."""
+    global camera_owner_id, camera_last_seen
+
+    now = time.monotonic()
+    if (
+        camera_owner_id is not None
+        and camera_owner_id != g.current_user['id']
+        and active_workout is None
+        and camera_last_seen is not None
+        and now - camera_last_seen > CAMERA_OWNER_TIMEOUT_SECONDS
+    ):
+        camera_owner_id = None
+        camera_last_seen = None
+    if (
+        active_workout is not None
+        and active_workout.get('user_id') != g.current_user['id']
+    ):
+        return (
+            "The live workout camera is currently being used by another account.",
+            409
+        )
+
+    if camera_owner_id is not None and camera_owner_id != g.current_user['id']:
+        return (
+            "The live exercise workspace is reserved by another account. "
+            "Please try again after that user signs out.",
+            409
+        )
+
+    camera_owner_id = g.current_user['id']
+    camera_last_seen = time.monotonic()
     exercise = request.args.get('type', 'squat')
-    return render_template('exercise.html',
-                           exercise=exercise,
-                           exercises=SUPPORTED_EXERCISES)
+
+    if exercise not in SUPPORTED_EXERCISES:
+        exercise = 'squat'
+
+    return render_template(
+        'exercise.html',
+        exercise=exercise,
+        exercises=SUPPORTED_EXERCISES
+    )
+
+
+@app.route('/camera_heartbeat', methods=['POST'])
+@login_required
+def camera_heartbeat():
+    global camera_last_seen
+
+    if camera_owner_id != g.current_user['id']:
+        return jsonify({
+            'status': 'error',
+            'message': 'This account does not own the camera workspace.'
+        }), 403
+
+    camera_last_seen = time.monotonic()
+    return jsonify({
+        'status': 'success',
+        'timeout_seconds': CAMERA_OWNER_TIMEOUT_SECONDS
+    })
 
 
 @app.route('/video_feed')
+@login_required
 def video_feed():
-    """Video streaming route."""
-    return Response(generate_frames(),
-                    mimetype='multipart/x-mixed-replace; boundary=frame')
+    if camera_owner_id != g.current_user['id']:
+        return jsonify({
+            'status': 'error',
+            'message': 'This account does not own the live camera workspace.'
+        }), 403
+
+    if (
+        active_workout is not None
+        and active_workout.get('user_id') != g.current_user['id']
+    ):
+        return jsonify({
+            'status': 'error',
+            'message': 'The live camera is currently in use by another account.'
+        }), 403
+
+    return Response(
+        generate_frames(),
+        mimetype='multipart/x-mixed-replace; boundary=frame'
+    )
 
 
 @app.route('/set_exercise', methods=['POST'])
+@login_required
 def set_exercise():
-    """API to change current exercise."""
-    global current_exercise
-    data = request.get_json()
+    global current_exercise, latest_analysis
+
+    if camera_owner_id != g.current_user['id']:
+        return jsonify({
+            'status': 'error',
+            'message': 'This account does not own the live exercise workspace.'
+        }), 403
+
+    data = request.get_json(silent=True) or {}
     exercise = data.get('exercise', 'squat')
 
-    if exercise in SUPPORTED_EXERCISES:
-        current_exercise = exercise
-        analyzers[exercise].reset()
-        return jsonify({'status': 'success', 'exercise': exercise})
+    if active_workout is not None:
+        return jsonify({
+            'status': 'error',
+            'message': 'A workout is active. Finish it before changing exercises.'
+        }), 409
 
-    return jsonify({'status': 'error', 'message': 'Invalid exercise'}), 400
+    if exercise not in SUPPORTED_EXERCISES:
+        return jsonify({
+            'status': 'error',
+            'message': 'Invalid exercise'
+        }), 400
+
+    current_exercise = exercise
+    analyzers[exercise].reset()
+    latest_analysis = {}
+
+    return jsonify({
+        'status': 'success',
+        'exercise': exercise
+    })
 
 
 @app.route('/get_analysis')
+@login_required
 def get_analysis():
-    """API to get latest analysis data."""
+    if camera_owner_id != g.current_user['id']:
+        return jsonify({
+            'status': 'error',
+            'message': 'This account does not own the live analysis workspace.'
+        }), 403
+
     if latest_analysis:
         feedback_data = []
+
         for msg, color in latest_analysis.get('feedback', []):
             if color == (0, 255, 0):
                 ftype = 'correct'
@@ -170,7 +682,11 @@ def get_analysis():
                 ftype = 'incorrect'
             else:
                 ftype = 'warning'
-            feedback_data.append({'message': msg, 'type': ftype})
+
+            feedback_data.append({
+                'message': msg,
+                'type': ftype
+            })
 
         return jsonify({
             'rep_count': latest_analysis.get('rep_count', 0),
@@ -178,30 +694,967 @@ def get_analysis():
             'is_correct': latest_analysis.get('is_correct', True),
             'form_score': latest_analysis.get('form_score', 0),
             'feedback': feedback_data,
-            'angles': {k: round(v, 1) for k, v in latest_analysis.get('angles', {}).items()}
+            'angles': {
+                k: round(v, 1)
+                for k, v in latest_analysis.get('angles', {}).items()
+            },
+            'hold_seconds': round(
+                float(latest_analysis.get('hold_seconds', 0) or 0), 1
+            ),
+            'exercise_type': current_exercise,
+            'pose_detected': bool(pose_detector.is_pose_detected()),
+            'workout_paused': bool(
+                active_workout is not None
+                and active_workout.get('paused', False)
+            ),
+            'analysis_method': latest_analysis.get(
+                'analysis_method', 'rule_based_mediapipe'
+            )
         })
 
-    return jsonify({'rep_count': 0, 'stage': '', 'feedback': [], 'form_score': 0, 'is_correct': True, 'angles': {}})
+    return jsonify({
+        'rep_count': 0,
+        'stage': '',
+        'feedback': [],
+        'form_score': 0,
+        'is_correct': True,
+        'angles': {},
+        'hold_seconds': 0,
+        'exercise_type': current_exercise,
+        'pose_detected': bool(pose_detector.is_pose_detected()),
+        'workout_paused': bool(
+            active_workout is not None
+            and active_workout.get('paused', False)
+        ),
+        'analysis_method': 'rule_based_mediapipe'
+    })
 
 
 @app.route('/reset_counter', methods=['POST'])
+@login_required
 def reset_counter():
-    """Reset rep counter for current exercise."""
+    if camera_owner_id != g.current_user['id']:
+        return jsonify({
+            'status': 'error',
+            'message': 'This account does not own the live exercise workspace.'
+        }), 403
+
     analyzers[current_exercise].reset()
+
     return jsonify({'status': 'success'})
 
 
 @app.route('/history')
+@login_required
 def history():
-    """Workout history page."""
     return render_template('history.html')
 
 
-if __name__ == '__main__':
-    print("\n" + "="*60)
-    print(" EXERCISE POSTURE ANALYSIS - WEB APPLICATION")
-    print("="*60)
-    print(f"\nOpen browser at: http://localhost:5000")
-    print("="*60 + "\n")
+# ==========================================================
+# NEW WORKOUT SESSION ROUTES
+# ==========================================================
 
-    app.run(host='0.0.0.0', port=5000, debug=False, threaded=True)
+@app.route('/start_workout', methods=['POST'])
+@login_required
+def start_workout():
+    global active_workout, latest_analysis
+
+    if camera_owner_id != g.current_user['id']:
+        return jsonify({
+            'status': 'error',
+            'message': 'Open the exercise workspace before starting a workout.'
+        }), 403
+
+    if active_workout is not None:
+        return jsonify({
+            'status': 'error',
+            'message': 'A workout is already active.'
+        }), 409
+
+    analyzers[current_exercise].reset()
+    latest_analysis = {}
+
+    now = datetime.now().astimezone()
+
+    active_workout = {
+        'user_id': g.current_user['id'],
+        'exercise': current_exercise,
+        'started_at': now.isoformat(),
+        'start_timestamp': time.monotonic(),
+        'paused': False,
+        'paused_at': None,
+        'total_paused_seconds': 0.0
+    }
+
+    return jsonify({
+        'status': 'success',
+        'message': 'Workout started.',
+        'exercise': current_exercise,
+        'started_at': active_workout['started_at']
+    })
+
+
+@app.route('/pause_workout', methods=['POST'])
+@login_required
+def pause_workout():
+    if active_workout is None:
+        return jsonify({
+            'status': 'error',
+            'message': 'There is no active workout to pause.'
+        }), 400
+
+    if active_workout.get('user_id') != g.current_user['id']:
+        return jsonify({
+            'status': 'error',
+            'message': 'This workout belongs to another account.'
+        }), 403
+
+    if active_workout.get('paused', False):
+        return jsonify({
+            'status': 'error',
+            'message': 'The workout is already paused.'
+        }), 409
+
+    active_workout['paused'] = True
+    active_workout['paused_at'] = time.monotonic()
+
+    return jsonify({
+        'status': 'success',
+        'message': 'Workout paused.',
+        'paused': True
+    })
+
+
+@app.route('/resume_workout', methods=['POST'])
+@login_required
+def resume_workout():
+    if active_workout is None:
+        return jsonify({
+            'status': 'error',
+            'message': 'There is no active workout to resume.'
+        }), 400
+
+    if active_workout.get('user_id') != g.current_user['id']:
+        return jsonify({
+            'status': 'error',
+            'message': 'This workout belongs to another account.'
+        }), 403
+
+    if not active_workout.get('paused', False):
+        return jsonify({
+            'status': 'error',
+            'message': 'The workout is not paused.'
+        }), 409
+
+    now = time.monotonic()
+    paused_at = active_workout.get('paused_at')
+
+    if paused_at is not None:
+        active_workout['total_paused_seconds'] = (
+            float(active_workout.get('total_paused_seconds', 0.0))
+            + max(0.0, now - paused_at)
+        )
+
+    active_workout['paused'] = False
+    active_workout['paused_at'] = None
+
+    return jsonify({
+        'status': 'success',
+        'message': 'Workout resumed.',
+        'paused': False
+    })
+
+
+@app.route('/finish_workout', methods=['POST'])
+@login_required
+def finish_workout():
+    global active_workout
+
+    if active_workout is None:
+        return jsonify({
+            'status': 'error',
+            'message': 'There is no active workout to finish.'
+        }), 400
+
+    if active_workout.get('user_id') != g.current_user['id']:
+        return jsonify({
+            'status': 'error',
+            'message': 'This workout belongs to another account.'
+        }), 403
+
+    try:
+        now_monotonic = time.monotonic()
+        paused_total = float(
+            active_workout.get('total_paused_seconds', 0.0)
+        )
+
+        if active_workout.get('paused', False):
+            paused_at = active_workout.get('paused_at')
+            if paused_at is not None:
+                paused_total += max(0.0, now_monotonic - paused_at)
+
+        duration = max(
+            0,
+            int(
+                now_monotonic
+                - active_workout['start_timestamp']
+                - paused_total
+            )
+        )
+
+        reps = int(
+            latest_analysis.get('rep_count', 0)
+        )
+
+        form_score = float(
+            latest_analysis.get('form_score', 0)
+        )
+
+        hold_seconds = max(
+            0.0,
+            float(latest_analysis.get('hold_seconds', 0) or 0)
+        )
+
+        completed_at = datetime.now().astimezone().isoformat()
+
+        workout_id = save_workout(
+            exercise=active_workout['exercise'],
+            reps=reps,
+            duration_seconds=duration,
+            form_score=form_score,
+            started_at=active_workout['started_at'],
+            completed_at=completed_at,
+            user_id=g.current_user['id'],
+            hold_seconds=hold_seconds
+        )
+
+        result = {
+            'id': workout_id,
+            'exercise': active_workout['exercise'],
+            'reps': reps,
+            'duration_seconds': duration,
+            'form_score': round(form_score, 1),
+            'hold_seconds': round(hold_seconds, 1),
+            'completed_at': completed_at
+        }
+
+        active_workout = None
+
+        return jsonify({
+            'status': 'success',
+            'message': 'Workout saved successfully.',
+            'workout': result
+        })
+
+    except (ValueError, TypeError, sqlite3.Error) as error:
+        return jsonify({
+            'status': 'error',
+            'message': f'Could not save workout: {error}'
+        }), 500
+
+
+@app.route('/workout_status')
+@login_required
+def workout_status():
+    if (
+        active_workout is None
+        or active_workout.get('user_id') != g.current_user['id']
+    ):
+        return jsonify({
+            'active': False
+        })
+
+    now_monotonic = time.monotonic()
+    paused_total = float(
+        active_workout.get('total_paused_seconds', 0.0)
+    )
+
+    if active_workout.get('paused', False):
+        paused_at = active_workout.get('paused_at')
+        if paused_at is not None:
+            paused_total += max(0.0, now_monotonic - paused_at)
+
+    duration = max(
+        0,
+        int(
+            now_monotonic
+            - active_workout['start_timestamp']
+            - paused_total
+        )
+    )
+
+    return jsonify({
+        'active': True,
+        'exercise': active_workout['exercise'],
+        'duration_seconds': duration,
+        'paused': bool(active_workout.get('paused', False))
+    })
+
+
+# ==========================================================
+# NEW WORKOUT HISTORY API
+# ==========================================================
+
+@app.route('/api/workouts')
+@login_required
+def api_workouts():
+    try:
+        is_admin = g.current_user['role'] == 'admin'
+        user_id = g.current_user['id']
+
+        history_data = get_workout_history(
+            user_id=user_id,
+            is_admin=is_admin
+        )
+        statistics = get_workout_statistics(
+            user_id=user_id,
+            is_admin=is_admin
+        )
+
+        return jsonify({
+            'status': 'success',
+            'workouts': history_data,
+            'statistics': statistics
+        })
+
+    except Exception as error:
+        return jsonify({
+            'status': 'error',
+            'message': str(error)
+        }), 500
+
+
+@app.route('/api/workouts/<int:workout_id>', methods=['DELETE'])
+@login_required
+def api_delete_workout(workout_id):
+    try:
+        deleted = delete_workout(
+            workout_id,
+            user_id=g.current_user['id'],
+            is_admin=(g.current_user['role'] == 'admin')
+        )
+
+        if not deleted:
+            return jsonify({
+                'status': 'error',
+                'message': 'Workout record not found.'
+            }), 404
+
+        return jsonify({
+            'status': 'success',
+            'message': 'Workout deleted successfully.'
+        })
+
+    except Exception as error:
+        return jsonify({
+            'status': 'error',
+            'message': str(error)
+        }), 500
+
+
+# ==========================================================
+# APPLICATION START
+# ==========================================================
+
+
+
+
+
+# ==========================================================
+# POSTUREAI ADMIN DASHBOARD AND STUDENT MANAGEMENT
+# ==========================================================
+
+
+
+
+@app.route("/student/profile", methods=["GET", "POST"])
+@login_required
+def student_profile():
+    user = g.current_user
+
+    if user.get("role") != "student":
+        return redirect(url_for("admin_dashboard"))
+
+    if request.method == "POST":
+        action = request.form.get("action", "").strip()
+
+        if action == "update_profile":
+            display_name = request.form.get("display_name", "").strip()
+            email = request.form.get("email", "").strip()
+
+            try:
+                update_student_profile(
+                    user["id"],
+                    display_name,
+                    email
+                )
+                flash("Your profile was updated successfully.", "success")
+            except ValueError as error:
+                flash(str(error), "error")
+            except sqlite3.IntegrityError:
+                flash("That email address is already used by another account.", "error")
+
+            return redirect(url_for("student_profile"))
+
+        if action == "change_password":
+            current_password = request.form.get("current_password", "")
+            new_password = request.form.get("new_password", "")
+            confirm_password = request.form.get("confirm_password", "")
+
+            if new_password != confirm_password:
+                flash("The new passwords do not match.", "error")
+                return redirect(url_for("student_profile"))
+
+            try:
+                change_student_password(
+                    user["id"],
+                    current_password,
+                    new_password
+                )
+                flash("Your password was changed successfully.", "success")
+            except ValueError as error:
+                flash(str(error), "error")
+
+            return redirect(url_for("student_profile"))
+
+        flash("Invalid profile action.", "error")
+        return redirect(url_for("student_profile"))
+
+    with get_connection() as connection:
+        profile = connection.execute(
+            """
+            SELECT display_name
+            FROM user_profiles
+            WHERE user_id = ?
+            """,
+            (user["id"],)
+        ).fetchone()
+
+    display_name = (
+        profile["display_name"]
+        if profile and profile["display_name"]
+        else user["username"]
+    )
+
+    return render_template(
+        "student_profile.html",
+        student=user,
+        display_name=display_name
+    )
+
+
+@app.route("/student-dashboard")
+@login_required
+def student_dashboard():
+    user = g.current_user
+
+    if user.get("role") == "admin":
+        return redirect(url_for("admin_dashboard"))
+
+    profile = None
+
+    with get_connection() as connection:
+        profile = connection.execute(
+            """
+            SELECT display_name
+            FROM user_profiles
+            WHERE user_id = ?
+            """,
+            (user["id"],)
+        ).fetchone()
+
+    display_name = (
+        profile["display_name"]
+        if profile and profile["display_name"]
+        else user["username"]
+    )
+
+    statistics = get_workout_statistics(user_id=user["id"])
+
+    workouts = get_workout_history(
+        limit=8,
+        user_id=user["id"]
+    )
+
+    return render_template(
+        "student_dashboard.html",
+        student=user,
+        display_name=display_name,
+        statistics=statistics,
+        workouts=workouts
+    )
+
+
+@app.route("/admin")
+@login_required
+@admin_required
+def admin_dashboard():
+    students = list_students()
+    totals = get_workout_statistics(is_admin=True)
+
+    active_students = sum(1 for item in students if item["is_active"])
+    inactive_students = len(students) - active_students
+
+    with get_connection() as connection:
+        rows = connection.execute("""
+            SELECT w.id, w.user_id, w.exercise, w.reps,
+                   w.duration_seconds, w.form_score,
+                   w.completed_at, u.username,
+                   p.display_name
+            FROM workout_sessions w
+            LEFT JOIN users u ON u.id = w.user_id
+            LEFT JOIN user_profiles p ON p.user_id = w.user_id
+            ORDER BY w.id DESC
+            LIMIT 10
+        """).fetchall()
+
+    return render_template(
+        "admin_dashboard.html",
+        students=students,
+        totals=totals,
+        active_students=active_students,
+        inactive_students=inactive_students,
+        recent_workouts=[dict(row) for row in rows]
+    )
+
+
+
+
+@app.route("/admin/students/create", methods=["GET", "POST"])
+@login_required
+@admin_required
+def admin_create_student():
+    if request.method == "POST":
+        display_name = request.form.get("display_name", "").strip()
+        username = request.form.get("username", "").strip()
+        email = request.form.get("email", "").strip()
+        password = request.form.get("password", "")
+        confirm_password = request.form.get("confirm_password", "")
+
+        if not all((display_name, username, email, password, confirm_password)):
+            flash("Please complete every field.", "error")
+            return render_template("admin_create_student.html")
+
+        if password != confirm_password:
+            flash("The passwords do not match.", "error")
+            return render_template("admin_create_student.html")
+
+        try:
+            create_user(
+                username=username,
+                email=email,
+                password=password,
+                role="student",
+                full_name=display_name
+            )
+        except ValueError as error:
+            flash(str(error), "error")
+            return render_template("admin_create_student.html")
+        except sqlite3.IntegrityError:
+            flash("That username or email address is already registered.", "error")
+            return render_template("admin_create_student.html")
+
+        flash("Student account created successfully.", "success")
+        return redirect(url_for("admin_dashboard"))
+
+    return render_template("admin_create_student.html")
+
+
+@app.route("/admin/students/<int:student_id>")
+@login_required
+@admin_required
+def admin_student_detail(student_id):
+    student = get_user_by_id(student_id)
+
+    if not student or student.get("role") != "student":
+        flash("Student account was not found.", "error")
+        return redirect(url_for("admin_dashboard"))
+
+    with get_connection() as connection:
+        profile = connection.execute("""
+            SELECT display_name
+            FROM user_profiles
+            WHERE user_id = ?
+        """, (student_id,)).fetchone()
+
+    student["display_name"] = (
+        profile["display_name"] if profile else student["username"]
+    )
+
+    statistics = get_workout_statistics(user_id=student_id)
+    workouts = get_workout_history(
+        limit=100,
+        user_id=student_id
+    )
+
+    return render_template(
+        "admin_student_detail.html",
+        student=student,
+        statistics=statistics,
+        workouts=workouts
+    )
+
+
+
+
+@app.route(
+    "/admin/students/<int:student_id>/profile",
+    methods=["POST"]
+)
+@login_required
+@admin_required
+def admin_update_student_profile(student_id):
+    student = get_user_by_id(student_id)
+
+    if not student or student.get("role") != "student":
+        flash("Student account was not found.", "error")
+        return redirect(url_for("admin_dashboard"))
+
+    display_name = request.form.get("display_name", "").strip()
+    email = request.form.get("email", "").strip().lower()
+
+    if not display_name or len(display_name) > 80:
+        flash("Display name is required and must be at most 80 characters.", "error")
+        return redirect(url_for(
+            "admin_student_detail",
+            student_id=student_id
+        ))
+
+    if (
+        not email
+        or len(email) > 254
+        or "@" not in email
+        or "." not in email.rsplit("@", 1)[-1]
+    ):
+        flash("Please enter a valid email address.", "error")
+        return redirect(url_for(
+            "admin_student_detail",
+            student_id=student_id
+        ))
+
+    try:
+        with get_connection() as connection:
+            connection.execute(
+                """
+                UPDATE users
+                SET email = ?
+                WHERE id = ? AND role = 'student'
+                """,
+                (email, student_id)
+            )
+
+            connection.execute(
+                """
+                INSERT INTO user_profiles (
+                    user_id, display_name, created_at, updated_at
+                )
+                VALUES (?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+                ON CONFLICT(user_id) DO UPDATE SET
+                    display_name = excluded.display_name,
+                    updated_at = CURRENT_TIMESTAMP
+                """,
+                (student_id, display_name)
+            )
+
+    except sqlite3.IntegrityError:
+        flash(
+            "That email address is already registered to another account.",
+            "error"
+        )
+        return redirect(url_for(
+            "admin_student_detail",
+            student_id=student_id
+        ))
+
+    flash("Student profile updated successfully.", "success")
+    return redirect(url_for(
+        "admin_student_detail",
+        student_id=student_id
+    ))
+
+
+
+
+@app.route(
+    "/admin/students/<int:student_id>/delete",
+    methods=["POST"]
+)
+@login_required
+@admin_required
+def admin_delete_student(student_id):
+    global camera_owner_id, camera_last_seen
+
+    student = get_user_by_id(student_id)
+
+    if not student or student.get("role") != "student":
+        flash("Student account was not found or cannot be deleted.", "error")
+        return redirect(url_for("admin_dashboard"))
+
+    if active_workout is not None and active_workout.get("user_id") == student_id:
+        flash(
+            "This student has an active workout. Finish it before deleting the account.",
+            "error"
+        )
+        return redirect(url_for(
+            "admin_student_detail",
+            student_id=student_id
+        ))
+
+    confirmation = request.form.get("confirm_delete", "").strip()
+
+    if confirmation != "DELETE":
+        flash("Account deletion confirmation was not accepted.", "error")
+        return redirect(url_for(
+            "admin_student_detail",
+            student_id=student_id
+        ))
+
+    try:
+        with get_connection() as connection:
+            # Preserve workout history without retaining the student's identity.
+            connection.execute(
+                """
+                UPDATE workout_sessions
+                SET user_id = NULL
+                WHERE user_id = ?
+                """,
+                (student_id,)
+            )
+
+            # The user_profiles row is removed automatically by ON DELETE CASCADE.
+            cursor = connection.execute(
+                """
+                DELETE FROM users
+                WHERE id = ? AND role = 'student'
+                """,
+                (student_id,)
+            )
+
+            if cursor.rowcount != 1:
+                raise ValueError("Student account could not be deleted.")
+
+    except (sqlite3.IntegrityError, ValueError) as error:
+        flash(
+            "The account could not be deleted safely: " + str(error),
+            "error"
+        )
+        return redirect(url_for("admin_dashboard"))
+
+    if camera_owner_id == student_id:
+        camera_owner_id = None
+        camera_last_seen = None
+
+    flash(
+        "Student account deleted. Historical workouts were preserved anonymously.",
+        "success"
+    )
+    return redirect(url_for("admin_dashboard"))
+
+
+@app.route(
+    "/admin/students/<int:student_id>/status",
+    methods=["POST"]
+)
+@login_required
+@admin_required
+def admin_student_status(student_id):
+    global camera_owner_id, camera_last_seen
+
+    student = get_user_by_id(student_id)
+
+    if not student or student.get("role") != "student":
+        flash("Student account was not found.", "error")
+        return redirect(url_for("admin_dashboard"))
+
+    action = request.form.get("action", "").strip().lower()
+
+    if action not in ("activate", "deactivate"):
+        flash("Invalid account action.", "error")
+        return redirect(url_for(
+            "admin_student_detail",
+            student_id=student_id
+        ))
+
+    activate = action == "activate"
+
+    if not activate:
+        if (
+            active_workout is not None
+            and active_workout.get("user_id") == student_id
+        ):
+            flash(
+                "This student has an active workout. "
+                "Finish the workout before deactivating the account.",
+                "error"
+            )
+            return redirect(url_for(
+                "admin_student_detail",
+                student_id=student_id
+            ))
+
+    if not set_user_active(student_id, activate):
+        flash("The student account could not be updated.", "error")
+        return redirect(url_for("admin_dashboard"))
+
+    if not activate and camera_owner_id == student_id:
+        camera_owner_id = None
+        camera_last_seen = None
+
+    flash(
+        "Student account activated."
+        if activate else "Student account deactivated.",
+        "success"
+    )
+
+    return redirect(url_for(
+        "admin_student_detail",
+        student_id=student_id
+    ))
+
+
+# POSTUREAI ANALYTICS ROUTES
+
+@app.route('/analytics')
+@login_required
+def analytics_page():
+    return render_template('analytics.html')
+
+
+@app.route('/api/analytics')
+@login_required
+def api_analytics():
+    try:
+        return jsonify({
+            'status': 'success',
+            'analytics': get_analytics_data(
+                user_id=g.current_user['id'],
+                is_admin=(g.current_user['role'] == 'admin')
+            )
+        })
+    except Exception as error:
+        app.logger.exception("Analytics API failed")
+        return jsonify({
+            'status': 'error',
+            'message': 'Unable to load analytics data.'
+        }), 500
+
+
+# ==========================================================
+# POSTUREAI AUTHENTICATED CHATBOT API
+# ==========================================================
+
+@app.route("/api/chatbot/message", methods=["POST"])
+@login_required
+def api_chatbot_message():
+    user_id = int(g.current_user["id"])
+
+    if chatbot_rate_limit_exceeded(user_id):
+        return jsonify({
+            "status": "error",
+            "message": "Please wait before sending another message."
+        }), 429
+
+    payload = request.get_json(silent=True)
+
+    if not isinstance(payload, dict):
+        return jsonify({
+            "status": "error",
+            "message": "A valid JSON request is required."
+        }), 400
+
+    message = payload.get("message")
+
+    if not isinstance(message, str) or not message.strip():
+        return jsonify({
+            "status": "error",
+            "message": "Please enter a message."
+        }), 400
+
+    if len(message.strip()) > 1200:
+        return jsonify({
+            "status": "error",
+            "message": "Message must not exceed 1200 characters."
+        }), 400
+
+    try:
+        conversation = get_chat_history(user_id, limit=12)
+        user_context = build_chatbot_user_context(g.current_user)
+
+        answer = generate_chat_response(
+            message=message,
+            conversation_history=conversation,
+            user_context=user_context
+        )
+
+        save_chat_message(user_id, "user", message.strip())
+        save_chat_message(user_id, "assistant", answer)
+        trim_chat_history(user_id, keep=100)
+
+        return jsonify({
+            "status": "success",
+            "reply": answer,
+            "history": get_chat_history(user_id, limit=20)
+        })
+
+    except ChatbotUnavailableError as error:
+        return jsonify({
+            "status": "error",
+            "message": str(error),
+            "error_code": "CHATBOT_UNAVAILABLE"
+        }), 503
+
+    except ChatbotResponseError as error:
+        return jsonify({
+            "status": "error",
+            "message": str(error),
+            "error_code": "CHATBOT_RESPONSE_ERROR"
+        }), 502
+
+    except Exception:
+        app.logger.exception("Authenticated chatbot request failed.")
+
+        return jsonify({
+            "status": "error",
+            "message": "The chatbot could not complete this request. Please try again."
+        }), 500
+
+
+@app.route("/api/chatbot/history", methods=["GET"])
+@login_required
+def api_chatbot_history():
+    return jsonify({
+        "status": "success",
+        "history": get_chat_history(
+            int(g.current_user["id"]),
+            limit=50
+        )
+    })
+
+
+@app.route("/api/chatbot/history", methods=["DELETE"])
+@login_required
+def api_chatbot_clear_history():
+    deleted = clear_chat_history(int(g.current_user["id"]))
+
+    return jsonify({
+        "status": "success",
+        "deleted_messages": deleted,
+        "history": []
+    })
+
+
+
+if __name__ == '__main__':
+    print("\n" + "=" * 60)
+    print(" POSTUREAI - EXERCISE POSTURE ANALYSIS")
+    print("=" * 60)
+    print("\nOpen browser at: http://localhost:5000")
+    print("Workout history database: data/postureai.db")
+    print("=" * 60 + "\n")
+
+    app.run(
+        host='0.0.0.0',
+        port=5000,
+        debug=False,
+        threaded=True
+    )

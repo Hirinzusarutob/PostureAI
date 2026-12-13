@@ -68,9 +68,13 @@ class ExercisePostureApp:
 
     def run(self):
         """Main application loop."""
-        cap = cv2.VideoCapture(CAMERA_INDEX)
-        cap.set(cv2.CAP_PROP_FRAME_WIDTH, FRAME_WIDTH)
-        cap.set(cv2.CAP_PROP_FRAME_HEIGHT, FRAME_HEIGHT)
+        cap = cv2.VideoCapture(0, cv2.CAP_DSHOW)
+
+        if not cap.isOpened():
+            print("Cannot open camera 0!")
+            return
+
+        print("Camera 0 opened. Waiting for video frames...")
 
         if not cap.isOpened():
             print("Cannot open camera!")
@@ -86,12 +90,15 @@ class ExercisePostureApp:
         print("="*60)
 
         self.is_running = True
+        print("DEBUG: Entering camera loop...")
 
         while self.is_running:
             ret, frame = cap.read()
-            if not ret:
-                print("Failed to read camera frame.")
-                break
+
+            if not ret or frame is None:
+                print("DEBUG: Camera frame unavailable")
+                time.sleep(0.05)
+                continue
 
             frame = cv2.flip(frame, 1)
             h, w = frame.shape[:2]
@@ -156,8 +163,11 @@ class ExercisePostureApp:
             cv2.imshow("Exercise Posture Analysis", frame)
 
             key = cv2.waitKey(1) & 0xFF
+            if key != 255:
+                print("DEBUG: Key received:", key)
 
             if key == ord('q') or key == 27:
+                print("DEBUG: Quit key received")
                 self.is_running = False
             elif key == ord('1'):
                 self.current_exercise = 'squat'
@@ -192,3 +202,4 @@ class ExercisePostureApp:
 if __name__ == "__main__":
     app = ExercisePostureApp()
     app.run()
+

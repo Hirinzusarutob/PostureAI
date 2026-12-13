@@ -1,13 +1,26 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>{{ exercise.replace('_', ' ').title() }} Analysis - PostureAI</title>
     <meta name="description" content="Real-time {{ exercise.replace('_', ' ') }} posture analysis with AI feedback.">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+    <style>
+        .logout-form { display: inline-flex; margin: 0; }
+        .logout-button {
+            border: 0;
+            background: transparent;
+            cursor: pointer;
+            font: inherit;
+        }
+    </style>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/theme-toggle.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/premium-ui.css') }}">
 </head>
 <body class="exercise-body">
 
@@ -20,6 +33,13 @@
         <div class="nav-links">
             <a href="/" class="nav-link"><i class="fas fa-home"></i> Home</a>
             <a href="/history" class="nav-link"><i class="fas fa-history"></i> History</a>
+        
+            <form method="POST" action="{{ url_for('logout') }}" class="logout-form">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="nav-link logout-button">
+                    <i class="fas fa-sign-out-alt"></i> Logout
+                </button>
+            </form>
         </div>
     </nav>
 
@@ -80,10 +100,75 @@
                     <div class="rep-label">reps</div>
                 </div>
                 <div class="stage-badge" id="stageBadge">READY</div>
-                <button class="reset-btn" id="resetBtn" onclick="resetCounter()">
-                    <i class="fas fa-redo"></i> Reset Counter
-                </button>
+
+                <div class="workout-controls">
+                    <button type="button" class="workout-start-btn"
+                            id="startWorkoutBtn" onclick="startWorkout()">
+                        <i class="fas fa-play"></i> Start Workout
+                    </button>
+
+                    <button type="button" class="workout-pause-btn"
+                            id="pauseWorkoutBtn" onclick="pauseWorkout()" disabled>
+                        <i class="fas fa-pause"></i> Pause
+                    </button>
+
+                    <button type="button" class="workout-resume-btn"
+                            id="resumeWorkoutBtn" onclick="resumeWorkout()" disabled hidden>
+                        <i class="fas fa-play"></i> Resume
+                    </button>
+
+                    <button type="button" class="workout-finish-btn"
+                            id="finishWorkoutBtn" onclick="finishWorkout()" disabled>
+                        <i class="fas fa-flag-checkered"></i> Finish Workout
+                    </button>
+
+                    <button type="button" class="reset-btn"
+                            id="resetBtn" onclick="resetCounter()">
+                        <i class="fas fa-redo"></i> Reset Counter
+                    </button>
+                </div>
+
+                <div id="workoutStatus" class="workout-status" role="status">
+                    No active workout
+                </div>
+
+                <div id="workoutTimer" class="workout-timer">00:00</div>
+
+                <div id="safetyReminder" class="safety-reminder"
+                     role="alert" aria-live="polite" hidden>
+                    <div class="safety-reminder-message">
+                        <i class="fas fa-eye"></i>
+                        <span id="safetyReminderText">
+                            Camera cannot see your body clearly. Step back into frame.
+                        </span>
+                    </div>
+                    <div class="safety-reminder-actions">
+                        <button type="button" id="safetyVoiceToggle"
+                                onclick="toggleSafetyVoice()">
+                            Voice: On
+                        </button>
+                        <button type="button" id="dismissSafetyReminder"
+                                onclick="dismissSafetyReminder()">
+                            Dismiss
+                        </button>
+                    </div>
+                </div>
             </div>
+
+            {% if exercise == 'plank' %}
+            <!-- Plank Hold Duration Card -->
+            <div class="dash-card hold-card" id="holdMetricCard">
+                <div class="dash-card-header">
+                    <i class="fas fa-stopwatch"></i>
+                    <span>Correct Hold Time</span>
+                </div>
+                <div class="rep-display">
+                    <div class="rep-number" id="holdSeconds">0</div>
+                    <div class="rep-label">seconds</div>
+                </div>
+                <div class="stage-badge" id="holdStatus">WAITING</div>
+            </div>
+            {% endif %}
 
             <!-- Form Score Card -->
             <div class="dash-card score-card" id="scoreCard">
@@ -154,6 +239,40 @@
 
         // Start polling for analysis data
         setInterval(updateDashboard, 250);
+
+        // Keep the shared camera workspace reservation alive.
+        let cameraHeartbeatTimer = null;
+
+        async function sendCameraHeartbeat() {
+            try {
+                const response = await fetch('/camera_heartbeat', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': document.querySelector('meta[name="csrf-token"]').content
+                    },
+                    body: JSON.stringify({}),
+                    cache: 'no-store'
+                });
+
+                if (response.status === 403 || response.status === 401) {
+                    if (cameraHeartbeatTimer !== null) {
+                        clearInterval(cameraHeartbeatTimer);
+                        cameraHeartbeatTimer = null;
+                    }
+                }
+            } catch (error) {
+                // A temporary network failure is tolerated. The server-side
+                // lease expires automatically if heartbeats stop arriving.
+            }
+        }
+
+        sendCameraHeartbeat();
+        cameraHeartbeatTimer = setInterval(sendCameraHeartbeat, 15000);
     </script>
+    {% include "_chatbot_widget.html" %}
+<script defer src="{{ url_for('static', filename='js/theme-toggle.js') }}"></script>
 </body>
 </html>
+
+

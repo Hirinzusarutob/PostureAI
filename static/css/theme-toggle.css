@@ -1,0 +1,276 @@
+﻿:root[data-theme="light"] {
+    color-scheme: light;
+    --bg-primary: #f3f6fb;
+    --bg-secondary: #ffffff;
+    --bg-card: #ffffff;
+    --bg-card-hover: #edf2f8;
+    --border: rgba(31,48,72,.13);
+    --border-glow: rgba(0,145,190,.22);
+    --cyan: #008db5;
+    --purple: #7040ce;
+    --green: #078b58;
+    --orange: #d85a26;
+    --pink: #d52b70;
+    --gold: #a87900;
+    --text-primary: #182438;
+    --text-secondary: #53647a;
+    --text-muted: #74849a;
+    --shadow-card: 0 8px 28px rgba(32,52,78,.09);
+    --shadow-glow: 0 0 24px rgba(0,145,190,.08);
+}
+
+html[data-theme="light"] body {
+    background: #f3f6fb !important;
+    color: #182438 !important;
+}
+
+html[data-theme="light"] .navbar,
+html[data-theme="light"] nav.navbar {
+    background: rgba(255,255,255,.96) !important;
+    color: #182438 !important;
+    border-bottom: 1px solid #dce4ef;
+}
+
+html[data-theme="light"] .navbar a,
+html[data-theme="light"] nav a {
+    color: #53647a;
+}
+
+html[data-theme="light"] .card,
+html[data-theme="light"] .stat-card,
+html[data-theme="light"] .glass-card,
+html[data-theme="light"] .exercise-card,
+html[data-theme="light"] .analytics-card,
+html[data-theme="light"] .dashboard-card,
+html[data-theme="light"] .profile-card,
+html[data-theme="light"] .form-card,
+html[data-theme="light"] .content-card {
+    background: #ffffff !important;
+    color: #182438 !important;
+    border-color: #dce4ef !important;
+    box-shadow: 0 8px 28px rgba(32,52,78,.08);
+}
+
+html[data-theme="light"] h1,
+html[data-theme="light"] h2,
+html[data-theme="light"] h3,
+html[data-theme="light"] h4,
+html[data-theme="light"] p,
+html[data-theme="light"] label,
+html[data-theme="light"] span {
+    text-shadow: none;
+}
+
+html[data-theme="light"] input,
+html[data-theme="light"] select,
+html[data-theme="light"] textarea {
+    background: #ffffff !important;
+    color: #182438 !important;
+    border-color: #cbd5e1 !important;
+}
+
+html[data-theme="light"] table {
+    color: #182438;
+}
+
+html[data-theme="light"] th {
+    background: #edf2f8;
+    color: #34445b;
+}
+
+html[data-theme="light"] .posture-chatbot {
+    --chat-panel: #ffffff;
+    --chat-card: #f3f6fb;
+    --chat-border: rgba(31,48,72,.14);
+    --chat-text: #182438;
+    --chat-muted: #63738a;
+}
+
+html[data-theme="light"] .chatbot-panel,
+html[data-theme="light"] .chatbot-header,
+html[data-theme="light"] .chatbot-messages,
+html[data-theme="light"] .chatbot-input-area {
+    background: #ffffff !important;
+    color: #182438 !important;
+}
+
+html[data-theme="light"] .chatbot-message.assistant,
+html[data-theme="light"] .chatbot-bubble.assistant {
+    background: #eef2f8;
+    color: #182438;
+}
+
+html[data-theme="light"] .chatbot-input-area textarea {
+    background: #f7f9fc !important;
+    color: #182438 !important;
+}
+
+.theme-toggle {
+    position: fixed;
+    top: 16px;
+    right: 18px;
+    z-index: 9997;
+    display: flex;
+    gap: 4px;
+    padding: 5px;
+    border: 1px solid rgba(130,145,165,.35);
+    border-radius: 999px;
+    background: #202b40;
+    color: #ffffff;
+    box-shadow: 0 5px 22px rgba(0,0,0,.18);
+    font-family: inherit;
+}
+
+.theme-toggle button {
+    min-width: 66px;
+    padding: 8px 11px;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.theme-toggle button[aria-pressed="true"] {
+    background: #ffffff;
+    color: #182438;
+}
+
+html[data-theme="light"] .theme-toggle {
+    background: #ffffff;
+    color: #26364b;
+    border-color: #d4deea;
+}
+
+html[data-theme="light"] .theme-toggle button[aria-pressed="true"] {
+    background: #e5edf8;
+    color: #14243a;
+}
+
+.theme-toggle button:focus-visible {
+    outline: 3px solid #38bdf8;
+    outline-offset: 2px;
+}
+
+@media(max-width:600px) {
+    .theme-toggle {
+        top: 10px;
+        right: 10px;
+    }
+}
+
+/* ================================================================
+   POSTUREAI PREMIUM LIGHT MODE - COACH NOVA
+   Additional overrides; original chatbot behavior is preserved.
+   ================================================================ */
+
+html[data-theme="light"] .posture-chatbot {
+    --chat-panel: #ffffff;
+    --chat-card: #f5f7fc;
+    --chat-border: #e2e8f2;
+    --chat-text: #19263b;
+    --chat-muted: #64748b;
+    --chat-accent: #6655d9;
+    --chat-accent-2: #3988e8;
+}
+
+html[data-theme="light"] .chatbot-panel {
+    background: #ffffff !important;
+    border: 1px solid #e1e8f2 !important;
+    box-shadow: 0 24px 75px rgba(37, 54, 85, .17) !important;
+}
+
+html[data-theme="light"] .chatbot-intro {
+    background: linear-gradient(135deg, #f4f6ff, #edf5ff) !important;
+    color: #52627a !important;
+    border-bottom: 1px solid #e3eaf4 !important;
+}
+
+html[data-theme="light"] .chatbot-intro p,
+html[data-theme="light"] .chatbot-intro span {
+    color: #52627a !important;
+}
+
+html[data-theme="light"] .chatbot-messages {
+    background: #ffffff !important;
+    color: #19263b !important;
+}
+
+html[data-theme="light"] .chatbot-welcome,
+html[data-theme="light"] .chatbot-welcome p {
+    color: #52627a !important;
+}
+
+html[data-theme="light"] .chatbot-quick-prompts {
+    border-top-color: #e5eaf2 !important;
+}
+
+html[data-theme="light"] .chatbot-quick-prompts button {
+    color: #5748b8 !important;
+    background: #f2f0ff !important;
+    border: 1px solid #e0dcff !important;
+}
+
+html[data-theme="light"] .chatbot-quick-prompts button:hover {
+    background: #e8e4ff !important;
+    border-color: #c9c0ff !important;
+}
+
+html[data-theme="light"] .chatbot-input-area {
+    background: #f7f9fd !important;
+    border: 1px solid #dfe6f0 !important;
+}
+
+html[data-theme="light"] .chatbot-input-area textarea {
+    color: #19263b !important;
+    background: transparent !important;
+}
+
+html[data-theme="light"] .chatbot-input-area textarea::placeholder {
+    color: #8a97aa !important;
+}
+
+html[data-theme="light"] .chatbot-voice-actions button {
+    color: #52627a !important;
+    background: #ffffff !important;
+    border: 1px solid #dce4ef !important;
+}
+
+html[data-theme="light"] .chatbot-voice-actions button:hover {
+    color: #5748b8 !important;
+    background: #f0edff !important;
+}
+
+html[data-theme="light"] .chatbot-voice-actions button.active {
+    color: #ffffff !important;
+    background: #6655d9 !important;
+    border-color: #6655d9 !important;
+}
+
+html[data-theme="light"] .chatbot-input-hint,
+html[data-theme="light"] .chatbot-footer {
+    color: #8290a4 !important;
+}
+
+html[data-theme="light"] .chatbot-status {
+    color: #52627a;
+}
+
+html[data-theme="light"] .chatbot-header-actions button {
+    color: #ffffff;
+}
+
+html[data-theme="light"] .chatbot-message.assistant,
+html[data-theme="light"] .chatbot-bubble.assistant {
+    color: #26364d !important;
+    background: #f0f3f9 !important;
+    border: 1px solid #e5eaf2;
+}
+
+html[data-theme="light"] .chatbot-message.user,
+html[data-theme="light"] .chatbot-bubble.user {
+    color: #ffffff !important;
+}

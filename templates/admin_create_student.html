@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Create Student | PostureAI Admin</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f3f6fb;color:#172033;font-family:Poppins,sans-serif}
+.wrap{max-width:760px;margin:110px auto 50px;padding:24px}
+.panel{background:#fff;border:1px solid #e5eaf0;border-radius:18px;padding:28px;box-shadow:0 8px 28px rgba(15,23,42,.06)}
+h1{font-size:28px;margin:0 0 8px;color:#172033}
+.subtitle{color:#64748b;margin:0 0 24px;font-size:14px}
+.field{margin-bottom:17px}
+label{display:block;font-size:13px;font-weight:600;color:#334155;margin-bottom:7px}
+input{width:100%;padding:12px 14px;border:1px solid #cbd5e1;border-radius:9px;font:inherit;font-size:14px;color:#172033;background:#fff}
+input:focus{outline:2px solid #93c5fd;border-color:#2563eb}
+.actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:24px}
+.btn{border:0;border-radius:9px;padding:12px 18px;font:inherit;font-weight:600;font-size:13px;text-decoration:none;cursor:pointer}
+.primary{background:#2563eb;color:#fff}
+.secondary{background:#eaf2ff;color:#1d4ed8}
+.flash{padding:12px 15px;border-radius:9px;margin-bottom:16px;background:#e0f2fe;color:#075985;font-size:13px}
+.flash.error{background:#fee2e2;color:#991b1b}
+.note{font-size:12px;color:#64748b;margin-top:7px}
+.nav{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:20px}
+.nav a{color:#1d4ed8;text-decoration:none;font-size:13px;font-weight:600}
+.logout-form{display:inline-flex;margin:0}
+.logout-button{border:0;background:#172033;color:#fff;padding:9px 14px;border-radius:8px;font:inherit;cursor:pointer}
+@media(max-width:600px){.wrap{padding:14px;margin-top:90px}.panel{padding:20px}h1{font-size:24px}}
+</style>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/theme-toggle.css') }}">
+</head>
+<body>
+<main class="wrap">
+<div class="nav">
+<a href="{{ url_for('admin_dashboard') }}"><i class="fas fa-arrow-left"></i> Admin dashboard</a>
+<form method="POST" action="{{ url_for('logout') }}" class="logout-form">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<button class="logout-button" type="submit">Logout</button>
+</form>
+</div>
+
+<section class="panel">
+<h1><i class="fas fa-user-plus"></i> Create Student Account</h1>
+<p class="subtitle">Create a student login and profile for the PostureAI platform.</p>
+
+{% with messages = get_flashed_messages(with_categories=true) %}
+{% for category, message in messages %}
+<div class="flash {{ category }}">{{ message }}</div>
+{% endfor %}
+{% endwith %}
+
+<form method="POST" action="{{ url_for('admin_create_student') }}">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+<div class="field">
+<label for="display_name">Student display name</label>
+<input id="display_name" name="display_name" type="text" maxlength="80" required autocomplete="name" value="{{ request.form.get('display_name', '') }}">
+</div>
+
+<div class="field">
+<label for="username">Username</label>
+<input id="username" name="username" type="text" minlength="3" maxlength="40" required autocomplete="username" value="{{ request.form.get('username', '') }}">
+</div>
+
+<div class="field">
+<label for="email">Email address</label>
+<input id="email" name="email" type="email" maxlength="254" required autocomplete="email" value="{{ request.form.get('email', '') }}">
+</div>
+
+<div class="field">
+<label for="password">Initial password</label>
+<input id="password" name="password" type="password" minlength="10" required autocomplete="new-password">
+<p class="note">Use at least 10 characters. The password will be securely hashed before storage.</p>
+</div>
+
+<div class="field">
+<label for="confirm_password">Confirm initial password</label>
+<input id="confirm_password" name="confirm_password" type="password" minlength="10" required autocomplete="new-password">
+</div>
+
+<div class="actions">
+<button class="btn primary" type="submit"><i class="fas fa-user-check"></i> Create student</button>
+<a class="btn secondary" href="{{ url_for('admin_dashboard') }}">Cancel</a>
+</div>
+</form>
+</section>
+</main>
+    {% include "_chatbot_widget.html" %}
+<script defer src="{{ url_for('static', filename='js/theme-toggle.js') }}"></script>
+</body>
+</html>
+
