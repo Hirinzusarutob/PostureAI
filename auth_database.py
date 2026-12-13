@@ -45,6 +45,21 @@ def initialize_auth_database():
             )
         """)
 
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS workout_sessions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                exercise TEXT NOT NULL,
+                reps INTEGER NOT NULL DEFAULT 0,
+                duration_seconds INTEGER NOT NULL DEFAULT 0,
+                form_score REAL NOT NULL DEFAULT 0,
+                hold_seconds REAL NOT NULL DEFAULT 0,
+                started_at TEXT NOT NULL,
+                completed_at TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                user_id INTEGER REFERENCES users(id)
+            )
+        """)
+
         columns = {
             row["name"]
             for row in connection.execute(
