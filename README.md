@@ -2,6 +2,8 @@
 
 > Real-time AI-powered exercise posture analysis and correction using Computer Vision, MediaPipe, and Machine Learning.
 
+**Live website:** https://postureai-1-bygd.onrender.com
+
 [![Python 3.9+](https://img.shields.io/badge/Python-3.9%2B-blue?logo=python&logoColor=white)](https://python.org)
 [![Flask](https://img.shields.io/badge/Flask-3.0-green?logo=flask)](https://flask.palletsprojects.com)
 [![MediaPipe](https://img.shields.io/badge/MediaPipe-Pose-orange?logo=google)](https://mediapipe.dev)
@@ -152,6 +154,16 @@ MediaPipe runs on **CPU by default** — no GPU or CUDA setup is required.
 If you have a machine with a supported GPU and want to experiment with
 `model_complexity=2` (heavy model), see the `MODEL_COMPLEXITY` setting in
 `config.py`.
+
+---
+
+## 📱 Installable Web App and Android
+
+- The website includes a web app manifest and service worker for browser installation and caching of selected static assets.
+- An Android app wrapper is included in `android-app/` and loads the hosted website at the Live Demo URL.
+- An internet connection is required for the Android wrapper to load the hosted application. The service worker does **not** make the complete application available offline.
+
+To work with the Android project, install Node.js and Android Studio, then follow the Capacitor/Android build workflow for the project.
 
 ---
 
