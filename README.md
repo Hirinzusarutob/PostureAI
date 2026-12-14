@@ -5,7 +5,7 @@
 [![Python 3.9+](https://img.shields.io/badge/Python-3.9%2B-blue?logo=python&logoColor=white)](https://python.org)
 [![Flask](https://img.shields.io/badge/Flask-3.0-green?logo=flask)](https://flask.palletsprojects.com)
 [![MediaPipe](https://img.shields.io/badge/MediaPipe-Pose-orange?logo=google)](https://mediapipe.dev)
-[![CI](https://github.com/Inamulhassan-dev/PostureAI/actions/workflows/ci.yml/badge.svg)](https://github.com/Inamulhassan-dev/PostureAI/actions/workflows/ci.yml)
+[![CI](https://github.com/Hirinzusarutob/PostureAI/actions/workflows/ci.yml/badge.svg)](https://github.com/Hirinzusarutob/PostureAI/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 ---
@@ -49,7 +49,7 @@
 ### 1 · Clone
 
 ```bash
-git clone https://github.com/Inamulhassan-dev/PostureAI.git
+git clone https://github.com/Hirinzusarutob/PostureAI.git
 cd PostureAI
 ```
 

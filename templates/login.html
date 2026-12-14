@@ -41,6 +41,11 @@
         .success { background: #e9f8f0; color: #16734c; }
     </style>
 <link rel="stylesheet" href="{{ url_for('static', filename='css/theme-toggle.css') }}">
+
+    <meta name="theme-color" content="#101827">
+    <link rel="manifest" href="{{ url_for('static', filename='manifest.webmanifest') }}">
+    <link rel="apple-touch-icon" href="{{ url_for('static', filename='icons/apple-touch-icon.png') }}">
+
 </head>
 <body>
     <main class="auth-card">
@@ -71,6 +76,21 @@
     </main>
     {% include "_chatbot_widget.html" %}
 <script defer src="{{ url_for('static', filename='js/theme-toggle.js') }}"></script>
+
+<script>
+if ("serviceWorker" in navigator) {
+    window.addEventListener("load", function () {
+        navigator.serviceWorker.register("/service-worker.js")
+            .then(function (registration) {
+                console.log("PostureAI service worker registered:", registration.scope);
+            })
+            .catch(function (error) {
+                console.warn("PostureAI service worker registration failed:", error);
+            });
+    });
+}
+</script>
+
 </body>
 </html>
 

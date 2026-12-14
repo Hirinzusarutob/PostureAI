@@ -1,0 +1,9 @@
+﻿{
+  "appId": "com.postureai.mobile",
+  "appName": "PostureAI",
+  "webDir": "www",
+  "server": {
+    "url": "https://postureai-1-bygd.onrender.com",
+    "cleartext": false
+  }
+}

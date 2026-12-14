@@ -81,9 +81,6 @@ data/*.sqlite3
 /auth_remaining_inspection.py
 
 # Accidental terminal-output files
-/ntent web_app.py
-/t Diff saved successfully. -ForegroundColor Green
-/erssudhaOneDriveDesktopPostureAI*
 
 # Additional one-time development helpers
 /_correct_*.py
@@ -91,11 +88,16 @@ data/*.sqlite3
 /fix_*.py
 
 # One-time project modification scripts (do not deploy)
- /install_analytics_routes.py
- /integrate_authentication.py
- /standardize_profile_schema.py
-
-# One-time project modification scripts (do not deploy)
 /install_analytics_routes.py
 /integrate_authentication.py
 /standardize_profile_schema.py
+
+# One-time project modification scripts (do not deploy)
+
+# Capacitor Android dependencies and generated files
+android-app/node_modules/
+
+# Local working backups - never commit
+/README.md.owner-backup
+/web_app.py.pwa-backup
+/.gitignore.before-cleanup-backup

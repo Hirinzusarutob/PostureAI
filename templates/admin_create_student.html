@@ -32,6 +32,11 @@ input:focus{outline:2px solid #93c5fd;border-color:#2563eb}
 @media(max-width:600px){.wrap{padding:14px;margin-top:90px}.panel{padding:20px}h1{font-size:24px}}
 </style>
 <link rel="stylesheet" href="{{ url_for('static', filename='css/theme-toggle.css') }}">
+
+    <meta name="theme-color" content="#101827">
+    <link rel="manifest" href="{{ url_for('static', filename='manifest.webmanifest') }}">
+    <link rel="apple-touch-icon" href="{{ url_for('static', filename='icons/apple-touch-icon.png') }}">
+
 </head>
 <body>
 <main class="wrap">
@@ -91,6 +96,21 @@ input:focus{outline:2px solid #93c5fd;border-color:#2563eb}
 </main>
     {% include "_chatbot_widget.html" %}
 <script defer src="{{ url_for('static', filename='js/theme-toggle.js') }}"></script>
+
+<script>
+if ("serviceWorker" in navigator) {
+    window.addEventListener("load", function () {
+        navigator.serviceWorker.register("/service-worker.js")
+            .then(function (registration) {
+                console.log("PostureAI service worker registered:", registration.scope);
+            })
+            .catch(function (error) {
+                console.warn("PostureAI service worker registration failed:", error);
+            });
+    });
+}
+</script>
+
 </body>
 </html>
 

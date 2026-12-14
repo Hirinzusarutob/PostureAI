@@ -79,6 +79,14 @@ app = Flask(
     static_folder=STATIC_DIR
 )
 
+@app.route("/service-worker.js")
+def service_worker():
+    response = app.send_static_file("service-worker.js")
+    response.headers["Service-Worker-Allowed"] = "/"
+    response.headers["Cache-Control"] = "no-cache"
+    return response
+
+
 # Persistent random secret key. Never commit this file.
 SECRET_KEY_PATH = Path(__file__).resolve().parent / ".postureai_secret"
 

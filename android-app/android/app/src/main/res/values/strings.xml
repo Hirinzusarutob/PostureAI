@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">PostureAI</string>
+    <string name="title_activity_main">PostureAI</string>
+    <string name="package_name">com.postureai.mobile</string>
+    <string name="custom_url_scheme">com.postureai.mobile</string>
+</resources>
