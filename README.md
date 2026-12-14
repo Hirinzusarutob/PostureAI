@@ -27,13 +27,26 @@
 
 ## 🏃 Supported Exercises
 
-| Exercise | Key Joints Analyzed | Feedback |
+PostureAI currently includes **15 exercise analyzers**: five dedicated analyzers and ten additional rule-based MediaPipe analyzers.
+
+| **Exercise** | **Key Joints / Movement Analyzed** | **Feedback** |
 |---|---|---|
-| **Squat** | Knee angle, Hip angle, Back straightness | Depth, back rounding, knee symmetry |
-| **Push-up** | Elbow angle, Body alignment | Depth, hip sag/pike, form |
-| **Bicep Curl** | Elbow angle, Shoulder movement | Swing detection, full ROM |
-| **Lunge** | Front knee, Torso angle | Knee tracking, torso upright |
-| **Shoulder Press** | Elbow extension, Shoulder symmetry | Full extension, shoulder alignment |
+| **Squat** | Knee angle, hip angle, back alignment | Squat depth, back rounding, knee symmetry |
+| **Push-up** | Elbow angle, shoulder-to-hip body alignment | Push-up depth, hip sag/pike, body form |
+| **Bicep Curl** | Elbow angle, shoulder movement | Swing detection, controlled range of motion |
+| **Lunge** | Front knee angle, torso alignment | Knee tracking, upright torso, lunge depth |
+| **Shoulder Press** | Elbow extension, shoulder symmetry | Full extension, balanced shoulder alignment |
+| **Jumping Jacks** | Arm and leg position, shoulder and hip movement | Coordinated arm/leg movement and full range |
+| **Plank** | Shoulder, hip and ankle alignment; body line | Hip sag/pike and maintaining a straight body line |
+| **Deadlift** | Hip hinge, knee angle, torso alignment | Hip-hinge technique, neutral back, avoiding an excessive squat |
+| **Lateral Raises** | Shoulder/arm angle, left-right symmetry | Raise arms evenly, control the lift, avoid shrugging |
+| **Glute Bridge** | Hip extension and body alignment | Glute engagement, hip lift, avoiding back over-arching |
+| **Mountain Climbers** | Hip and knee position, alternating knee drive | Alternate knees while keeping shoulders over wrists |
+| **Calf Raises** | Ankle and heel movement | Controlled heel lift and balanced movement |
+| **Front Raises** | Shoulder and arm movement | Controlled forward arm lift and shoulder positioning |
+| **Triceps Extension** | Elbow angle and upper-arm position | Controlled elbow extension and stable upper arms |
+| **Side Lunges** | Hip and knee movement, lateral leg position | Lateral depth, knee tracking and balanced form |
+
 
 ---
 
