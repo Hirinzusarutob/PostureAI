@@ -13,6 +13,7 @@ import numpy as np
 import atexit
 import sqlite3
 import secrets
+import os
 from functools import wraps
 
 from datetime import datetime
@@ -87,22 +88,46 @@ def service_worker():
     return response
 
 
-# Persistent random secret key. Never commit this file.
+# ============================================================
+# POSTUREAI SECURITY CONFIGURATION
+# ============================================================
+
+# Use the permanent environment secret on Render.
+# Fall back to the persistent local secret file for development.
 SECRET_KEY_PATH = Path(__file__).resolve().parent / ".postureai_secret"
 
-if not SECRET_KEY_PATH.exists():
-    SECRET_KEY_PATH.write_text(secrets.token_hex(32), encoding="utf-8")
+production_secret = os.environ.get("SECRET_KEY", "").strip()
 
-app.secret_key = SECRET_KEY_PATH.read_text(encoding="utf-8").strip()
+if production_secret:
+    app.config["SECRET_KEY"] = production_secret
+else:
+    if not SECRET_KEY_PATH.exists():
+        SECRET_KEY_PATH.write_text(
+            secrets.token_hex(32),
+            encoding="utf-8"
+        )
 
-# Protect every unsafe HTTP request (POST, PUT, PATCH, DELETE).
-csrf = CSRFProtect(app)
+    local_secret = SECRET_KEY_PATH.read_text(
+        encoding="utf-8"
+    ).strip()
+
+    if not local_secret:
+        raise RuntimeError(
+            "PostureAI secret key is empty. Check .postureai_secret."
+        )
+
+    app.config["SECRET_KEY"] = local_secret
+
 app.config.update(
     SESSION_COOKIE_HTTPONLY=True,
     SESSION_COOKIE_SAMESITE="Lax",
-    SESSION_COOKIE_SECURE=False,  # Local HTTP development.
+    SESSION_COOKIE_SECURE=bool(os.environ.get("RENDER")),
     PERMANENT_SESSION_LIFETIME=28800
 )
+
+# Protect every unsafe HTTP request (POST, PUT, PATCH, DELETE).
+csrf = CSRFProtect(app)
+
 
 
 # Initialize the per-user chatbot conversation store.
