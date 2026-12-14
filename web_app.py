@@ -64,7 +64,7 @@ from chatbot_service import (
     ChatbotResponseError
 )
 from collections import defaultdict, deque
-from threading import Lock
+from threading import Lock, RLock
 
 from config import (
     CAMERA_INDEX, FRAME_WIDTH, FRAME_HEIGHT,
@@ -103,6 +103,16 @@ initialize_chatbot_database()
 # Lightweight per-process chatbot request rate limiter.
 _chatbot_request_times = defaultdict(deque)
 _chatbot_rate_lock = Lock()
+
+# Synchronize shared camera/workout state across Flask request threads.
+_camera_state_lock = RLock()
+
+# Prevent simultaneous MediaPipe/analyzer detection, reset and drawing.
+_analyzer_lock = Lock()
+
+# Protect camera creation, reading and release operations.
+_camera_lock = RLock()
+
 CHATBOT_RATE_LIMIT = 8
 CHATBOT_RATE_WINDOW_SECONDS = 60
 
@@ -295,21 +305,34 @@ def logout():
 
     user = getattr(g, "current_user", None)
 
-    if user and active_workout is not None:
-        if active_workout.get("user_id") == user["id"]:
-            flash(
-                "Finish your active workout before logging out.",
-                "error"
-            )
-            return redirect(url_for("exercise_page"))
+    with _camera_state_lock:
+        if user and active_workout is not None:
+            if active_workout.get("user_id") == user["id"]:
+                must_finish_workout = True
+            else:
+                must_finish_workout = False
+        else:
+            must_finish_workout = False
 
-    if user and camera_owner_id == user["id"]:
-        camera_owner_id = None
-        camera_last_seen = None
+        if (
+            user
+            and not must_finish_workout
+            and camera_owner_id == user["id"]
+        ):
+            camera_owner_id = None
+            camera_last_seen = None
+
+    if must_finish_workout:
+        flash(
+            "Finish your active workout before logging out.",
+            "error"
+        )
+        return redirect(url_for("exercise_page"))
 
     session.clear()
     flash("You have been signed out.", "success")
     return redirect(url_for("login"))
+
 
 
 # Existing analysis components
@@ -343,35 +366,47 @@ CAMERA_OWNER_TIMEOUT_SECONDS = 60
 
 
 def cleanup_camera():
-    """Release camera on application shutdown."""
-    if camera is not None and camera.isOpened():
-        camera.release()
-        print("Camera released.")
+    """Safely release the shared camera on application shutdown."""
+    global camera
+
+    with _camera_lock:
+        if camera is not None:
+            if camera.isOpened():
+                camera.release()
+                print("Camera released.")
+
+            camera = None
 
 
 atexit.register(cleanup_camera)
 
 
 def get_camera():
-    """Get or create camera instance."""
+    """Get or safely create the shared camera instance."""
     global camera
 
-    if camera is None or not camera.isOpened():
-        camera = cv2.VideoCapture(CAMERA_INDEX)
-        camera.set(cv2.CAP_PROP_FRAME_WIDTH, FRAME_WIDTH)
-        camera.set(cv2.CAP_PROP_FRAME_HEIGHT, FRAME_HEIGHT)
+    with _camera_lock:
+        if camera is None or not camera.isOpened():
+            camera = cv2.VideoCapture(CAMERA_INDEX)
+            camera.set(cv2.CAP_PROP_FRAME_WIDTH, FRAME_WIDTH)
+            camera.set(cv2.CAP_PROP_FRAME_HEIGHT, FRAME_HEIGHT)
 
-    return camera
+        return camera
 
 
 def generate_frames():
-    """Generate webcam frames with live posture analysis."""
+    """Generate webcam frames with synchronized live posture analysis."""
     global latest_analysis
 
     cap = get_camera()
 
     while True:
-        ret, frame = cap.read()
+        # Prevent camera release from overlapping an active frame read.
+        with _camera_lock:
+            if cap is None or cap is not camera:
+                break
+
+            ret, frame = cap.read()
 
         if not ret:
             break
@@ -379,138 +414,147 @@ def generate_frames():
         frame = cv2.flip(frame, 1)
         h, w = frame.shape[:2]
 
-        frame, results = pose_detector.detect_pose(frame)
+        # MediaPipe and exercise analyzers are shared by Flask threads.
+        # Serialize detection, analysis, and drawing to prevent concurrent
+        # access while allowing other requests to read workout state.
+        with _analyzer_lock:
+            frame, results = pose_detector.detect_pose(frame)
+            pose_detected = pose_detector.is_pose_detected()
 
-        if pose_detector.is_pose_detected():
-            landmarks = pose_detector.get_all_landmarks()
+            with _camera_state_lock:
+                exercise_name = current_exercise
+                workout_paused = (
+                    active_workout is not None
+                    and active_workout.get("paused", False)
+                )
+                previous_analysis = dict(latest_analysis)
+                previous_analysis['feedback'] = list(
+                    latest_analysis.get('feedback', [])
+                )
+                previous_analysis['angles'] = dict(
+                    latest_analysis.get('angles', {})
+                )
 
-            workout_paused = (
-                active_workout is not None
-                and active_workout.get('paused', False)
-            )
+            if pose_detected:
+                landmarks = pose_detector.get_all_landmarks()
+
+                if workout_paused:
+                    analysis = previous_analysis or {
+                        "is_correct": True,
+                        "feedback": [],
+                        "rep_count": 0,
+                        "stage": "Paused",
+                        "form_score": 0,
+                        "angles": {},
+                        "hold_seconds": 0.0
+                    }
+                else:
+                    analyzer = analyzers[exercise_name]
+                    analysis = analyzer.analyze(landmarks)
+
+                    with _camera_state_lock:
+                        latest_analysis = analysis
+
+                lm_color = (
+                    (0, 255, 0)
+                    if analysis["is_correct"]
+                    else (0, 0, 255)
+                )
+
+                conn_color = (
+                    (0, 200, 0)
+                    if analysis["is_correct"]
+                    else (0, 0, 200)
+                )
+
+                frame = pose_detector.draw_landmarks(
+                    frame,
+                    landmark_color=lm_color,
+                    connection_color=conn_color
+                )
+
+                frame = feedback_gen.draw_feedback_on_frame(
+                    frame,
+                    analysis["feedback"],
+                    rep_count=analysis["rep_count"],
+                    exercise_name=exercise_name.replace("_", " "),
+                    stage=analysis["stage"]
+                )
+
+                frame = feedback_gen.draw_angles_on_frame(
+                    frame,
+                    analysis["angles"],
+                    landmarks,
+                    frame.shape
+                )
+
+                score = analysis.get("form_score", 100)
+                bar_width = int((score / 100) * 200)
+
+                bar_color = (
+                    (0, 255, 0) if score > 70
+                    else (0, 165, 255) if score > 40
+                    else (0, 0, 255)
+                )
+
+                cv2.rectangle(
+                    frame, (w - 250, 90), (w - 50, 110),
+                    (50, 50, 50), -1
+                )
+
+                cv2.rectangle(
+                    frame,
+                    (w - 250, 90),
+                    (w - 250 + bar_width, 110),
+                    bar_color,
+                    -1
+                )
+
+                cv2.putText(
+                    frame,
+                    f"Form: {score}%",
+                    (w - 250, 85),
+                    cv2.FONT_HERSHEY_SIMPLEX,
+                    0.5,
+                    COLOR_WHITE,
+                    1
+                )
+
+            else:
+                cv2.putText(
+                    frame,
+                    "Step into the camera frame",
+                    (w // 4, h // 2),
+                    cv2.FONT_HERSHEY_SIMPLEX,
+                    1,
+                    (0, 0, 255),
+                    2
+                )
+
+                if not workout_paused:
+                    with _camera_state_lock:
+                        latest_analysis = {}
 
             if workout_paused:
-                # Freeze analyzer state while paused.
-                # Keep the last valid analysis for visual display.
-                analysis = latest_analysis or {
-                    'is_correct': True,
-                    'feedback': [],
-                    'rep_count': 0,
-                    'stage': 'Paused',
-                    'form_score': 0,
-                    'angles': {},
-                    'hold_seconds': 0.0
-                }
-            else:
-                analyzer = analyzers[current_exercise]
-                analysis = analyzer.analyze(landmarks)
-                latest_analysis = analysis
-
-            lm_color = (
-                (0, 255, 0)
-                if analysis['is_correct']
-                else (0, 0, 255)
-            )
-
-            conn_color = (
-                (0, 200, 0)
-                if analysis['is_correct']
-                else (0, 0, 200)
-            )
-
-            frame = pose_detector.draw_landmarks(
-                frame,
-                landmark_color=lm_color,
-                connection_color=conn_color
-            )
-
-            frame = feedback_gen.draw_feedback_on_frame(
-                frame,
-                analysis['feedback'],
-                rep_count=analysis['rep_count'],
-                exercise_name=current_exercise.replace('_', ' '),
-                stage=analysis['stage']
-            )
-
-            frame = feedback_gen.draw_angles_on_frame(
-                frame,
-                analysis['angles'],
-                landmarks,
-                frame.shape
-            )
-
-            score = analysis.get('form_score', 100)
-            bar_width = int((score / 100) * 200)
-
-            bar_color = (
-                (0, 255, 0) if score > 70
-                else (0, 165, 255) if score > 40
-                else (0, 0, 255)
-            )
-
-            cv2.rectangle(
-                frame, (w - 250, 90), (w - 50, 110),
-                (50, 50, 50), -1
-            )
-
-            cv2.rectangle(
-                frame,
-                (w - 250, 90),
-                (w - 250 + bar_width, 110),
-                bar_color,
-                -1
-            )
-
-            cv2.putText(
-                frame,
-                f"Form: {score}%",
-                (w - 250, 85),
-                cv2.FONT_HERSHEY_SIMPLEX,
-                0.5,
-                COLOR_WHITE,
-                1
-            )
-
-        else:
-            cv2.putText(
-                frame,
-                "Step into the camera frame",
-                (w // 4, h // 2),
-                cv2.FONT_HERSHEY_SIMPLEX,
-                1,
-                (0, 0, 255),
-                2
-            )
-
-            if not (
-                active_workout is not None
-                and active_workout.get('paused', False)
-            ):
-                latest_analysis = {}
-
-        if (
-            active_workout is not None
-            and active_workout.get('paused', False)
-        ):
-            cv2.rectangle(
-                frame,
-                (20, 20),
-                (300, 65),
-                (30, 30, 30),
-                -1
-            )
-            cv2.putText(
-                frame,
-                "WORKOUT PAUSED",
-                (35, 50),
-                cv2.FONT_HERSHEY_SIMPLEX,
-                0.8,
-                (0, 200, 255),
-                2
-            )
+                cv2.rectangle(
+                    frame,
+                    (20, 20),
+                    (300, 65),
+                    (30, 30, 30),
+                    -1
+                )
+                cv2.putText(
+                    frame,
+                    "WORKOUT PAUSED",
+                    (35, 50),
+                    cv2.FONT_HERSHEY_SIMPLEX,
+                    0.8,
+                    (0, 200, 255),
+                    2
+                )
 
         ret, buffer = cv2.imencode(
-            '.jpg',
+            ".jpg",
             frame,
             [cv2.IMWRITE_JPEG_QUALITY, 85]
         )
@@ -521,10 +565,10 @@ def generate_frames():
         frame_bytes = buffer.tobytes()
 
         yield (
-            b'--frame\r\n'
-            b'Content-Type: image/jpeg\r\n\r\n'
+            b"--frame\r\n"
+            b"Content-Type: image/jpeg\r\n\r\n"
             + frame_bytes
-            + b'\r\n'
+            + b"\r\n"
         )
 
 
@@ -546,43 +590,58 @@ def exercise_page():
     global camera_owner_id, camera_last_seen
 
     now = time.monotonic()
-    if (
-        camera_owner_id is not None
-        and camera_owner_id != g.current_user['id']
-        and active_workout is None
-        and camera_last_seen is not None
-        and now - camera_last_seen > CAMERA_OWNER_TIMEOUT_SECONDS
-    ):
-        camera_owner_id = None
-        camera_last_seen = None
-    if (
-        active_workout is not None
-        and active_workout.get('user_id') != g.current_user['id']
-    ):
-        return (
-            "The live workout camera is currently being used by another account.",
-            409
-        )
+    user_id = g.current_user["id"]
 
-    if camera_owner_id is not None and camera_owner_id != g.current_user['id']:
-        return (
-            "The live exercise workspace is reserved by another account. "
-            "Please try again after that user signs out.",
-            409
-        )
+    with _camera_state_lock:
+        if (
+            camera_owner_id is not None
+            and camera_owner_id != user_id
+            and active_workout is None
+            and camera_last_seen is not None
+            and now - camera_last_seen > CAMERA_OWNER_TIMEOUT_SECONDS
+        ):
+            camera_owner_id = None
+            camera_last_seen = None
 
-    camera_owner_id = g.current_user['id']
-    camera_last_seen = time.monotonic()
-    exercise = request.args.get('type', 'squat')
+        if (
+            active_workout is not None
+            and active_workout.get("user_id") != user_id
+        ):
+            access_error = (
+                "The live workout camera is currently being used "
+                "by another account.",
+                409
+            )
+
+        elif (
+            camera_owner_id is not None
+            and camera_owner_id != user_id
+        ):
+            access_error = (
+                "The live exercise workspace is reserved by another account. "
+                "Please try again after that user signs out.",
+                409
+            )
+
+        else:
+            access_error = None
+            camera_owner_id = user_id
+            camera_last_seen = time.monotonic()
+
+    if access_error is not None:
+        return access_error
+
+    exercise = request.args.get("type", "squat")
 
     if exercise not in SUPPORTED_EXERCISES:
-        exercise = 'squat'
+        exercise = "squat"
 
     return render_template(
-        'exercise.html',
+        "exercise.html",
         exercise=exercise,
         exercises=SUPPORTED_EXERCISES
     )
+
 
 
 @app.route('/camera_heartbeat', methods=['POST'])
@@ -590,41 +649,52 @@ def exercise_page():
 def camera_heartbeat():
     global camera_last_seen
 
-    if camera_owner_id != g.current_user['id']:
-        return jsonify({
-            'status': 'error',
-            'message': 'This account does not own the camera workspace.'
-        }), 403
+    with _camera_state_lock:
+        if camera_owner_id != g.current_user["id"]:
+            return jsonify({
+                "status": "error",
+                "message": "This account does not own the camera workspace."
+            }), 403
 
-    camera_last_seen = time.monotonic()
+        camera_last_seen = time.monotonic()
+
     return jsonify({
-        'status': 'success',
-        'timeout_seconds': CAMERA_OWNER_TIMEOUT_SECONDS
+        "status": "success",
+        "timeout_seconds": CAMERA_OWNER_TIMEOUT_SECONDS
     })
+
 
 
 @app.route('/video_feed')
 @login_required
 def video_feed():
-    if camera_owner_id != g.current_user['id']:
+    with _camera_state_lock:
+        user_id = g.current_user["id"]
+
+        owns_camera = camera_owner_id == user_id
+
+        workout_owned_by_another = (
+            active_workout is not None
+            and active_workout.get("user_id") != user_id
+        )
+
+    if not owns_camera:
         return jsonify({
-            'status': 'error',
-            'message': 'This account does not own the live camera workspace.'
+            "status": "error",
+            "message": "This account does not own the live camera workspace."
         }), 403
 
-    if (
-        active_workout is not None
-        and active_workout.get('user_id') != g.current_user['id']
-    ):
+    if workout_owned_by_another:
         return jsonify({
-            'status': 'error',
-            'message': 'The live camera is currently in use by another account.'
+            "status": "error",
+            "message": "The live camera is currently in use by another account."
         }), 403
 
     return Response(
         generate_frames(),
-        mimetype='multipart/x-mixed-replace; boundary=frame'
+        mimetype="multipart/x-mixed-replace; boundary=frame"
     )
+
 
 
 @app.route('/set_exercise', methods=['POST'])
@@ -632,116 +702,137 @@ def video_feed():
 def set_exercise():
     global current_exercise, latest_analysis
 
-    if camera_owner_id != g.current_user['id']:
-        return jsonify({
-            'status': 'error',
-            'message': 'This account does not own the live exercise workspace.'
-        }), 403
+    with _analyzer_lock:
+        with _camera_state_lock:
+            if camera_owner_id != g.current_user["id"]:
+                return jsonify({
+                    "status": "error",
+                    "message": "This account does not own the live exercise workspace."
+                }), 403
 
-    data = request.get_json(silent=True) or {}
-    exercise = data.get('exercise', 'squat')
+            data = request.get_json(silent=True) or {}
+            exercise = data.get("exercise", "squat")
 
-    if active_workout is not None:
-        return jsonify({
-            'status': 'error',
-            'message': 'A workout is active. Finish it before changing exercises.'
-        }), 409
+            if active_workout is not None:
+                return jsonify({
+                    "status": "error",
+                    "message": "A workout is active. Finish it before changing exercises."
+                }), 409
 
-    if exercise not in SUPPORTED_EXERCISES:
-        return jsonify({
-            'status': 'error',
-            'message': 'Invalid exercise'
-        }), 400
+            if exercise not in SUPPORTED_EXERCISES:
+                return jsonify({
+                    "status": "error",
+                    "message": "Invalid exercise"
+                }), 400
 
-    current_exercise = exercise
-    analyzers[exercise].reset()
-    latest_analysis = {}
+            analyzers[exercise].reset()
+            current_exercise = exercise
+            latest_analysis = {}
 
-    return jsonify({
-        'status': 'success',
-        'exercise': exercise
-    })
+            return jsonify({
+                "status": "success",
+                "exercise": exercise
+            })
+
 
 
 @app.route('/get_analysis')
 @login_required
 def get_analysis():
-    if camera_owner_id != g.current_user['id']:
-        return jsonify({
-            'status': 'error',
-            'message': 'This account does not own the live analysis workspace.'
-        }), 403
+    # Keep pose-detector access serialized with the camera analysis thread.
+    with _analyzer_lock:
+        pose_detected = bool(pose_detector.is_pose_detected())
 
-    if latest_analysis:
+        with _camera_state_lock:
+            if camera_owner_id != g.current_user["id"]:
+                return jsonify({
+                    "status": "error",
+                    "message": "This account does not own the live analysis workspace."
+                }), 403
+
+            analysis = dict(latest_analysis)
+            analysis["feedback"] = list(
+                latest_analysis.get("feedback", [])
+            )
+            analysis["angles"] = dict(
+                latest_analysis.get("angles", {})
+            )
+            exercise = current_exercise
+            workout_paused = bool(
+                active_workout is not None
+                and active_workout.get("paused", False)
+            )
+
+    if analysis:
         feedback_data = []
 
-        for msg, color in latest_analysis.get('feedback', []):
+        for msg, color in analysis.get("feedback", []):
             if color == (0, 255, 0):
-                ftype = 'correct'
+                feedback_type = "correct"
             elif color == (0, 0, 255):
-                ftype = 'incorrect'
+                feedback_type = "incorrect"
             else:
-                ftype = 'warning'
+                feedback_type = "warning"
 
             feedback_data.append({
-                'message': msg,
-                'type': ftype
+                "message": msg,
+                "type": feedback_type
             })
 
         return jsonify({
-            'rep_count': latest_analysis.get('rep_count', 0),
-            'stage': latest_analysis.get('stage', ''),
-            'is_correct': latest_analysis.get('is_correct', True),
-            'form_score': latest_analysis.get('form_score', 0),
-            'feedback': feedback_data,
-            'angles': {
-                k: round(v, 1)
-                for k, v in latest_analysis.get('angles', {}).items()
+            "rep_count": analysis.get("rep_count", 0),
+            "stage": analysis.get("stage", ""),
+            "is_correct": analysis.get("is_correct", True),
+            "form_score": analysis.get("form_score", 0),
+            "feedback": feedback_data,
+            "angles": {
+                key: round(value, 1)
+                for key, value in analysis.get("angles", {}).items()
             },
-            'hold_seconds': round(
-                float(latest_analysis.get('hold_seconds', 0) or 0), 1
+            "hold_seconds": round(
+                float(analysis.get("hold_seconds", 0) or 0), 1
             ),
-            'exercise_type': current_exercise,
-            'pose_detected': bool(pose_detector.is_pose_detected()),
-            'workout_paused': bool(
-                active_workout is not None
-                and active_workout.get('paused', False)
-            ),
-            'analysis_method': latest_analysis.get(
-                'analysis_method', 'rule_based_mediapipe'
+            "exercise_type": exercise,
+            "pose_detected": pose_detected,
+            "workout_paused": workout_paused,
+            "analysis_method": analysis.get(
+                "analysis_method", "rule_based_mediapipe"
             )
         })
 
     return jsonify({
-        'rep_count': 0,
-        'stage': '',
-        'feedback': [],
-        'form_score': 0,
-        'is_correct': True,
-        'angles': {},
-        'hold_seconds': 0,
-        'exercise_type': current_exercise,
-        'pose_detected': bool(pose_detector.is_pose_detected()),
-        'workout_paused': bool(
-            active_workout is not None
-            and active_workout.get('paused', False)
-        ),
-        'analysis_method': 'rule_based_mediapipe'
+        "rep_count": 0,
+        "stage": "",
+        "feedback": [],
+        "form_score": 0,
+        "is_correct": True,
+        "angles": {},
+        "hold_seconds": 0,
+        "exercise_type": exercise,
+        "pose_detected": pose_detected,
+        "workout_paused": workout_paused,
+        "analysis_method": "rule_based_mediapipe"
     })
+
 
 
 @app.route('/reset_counter', methods=['POST'])
 @login_required
 def reset_counter():
-    if camera_owner_id != g.current_user['id']:
-        return jsonify({
-            'status': 'error',
-            'message': 'This account does not own the live exercise workspace.'
-        }), 403
+    with _analyzer_lock:
+        with _camera_state_lock:
+            if camera_owner_id != g.current_user["id"]:
+                return jsonify({
+                    "status": "error",
+                    "message": "This account does not own the live exercise workspace."
+                }), 403
 
-    analyzers[current_exercise].reset()
+            exercise = current_exercise
+            analyzers[exercise].reset()
+            latest_analysis = {}
 
-    return jsonify({'status': 'success'})
+    return jsonify({"status": "success"})
+
 
 
 @app.route('/history')
@@ -759,110 +850,118 @@ def history():
 def start_workout():
     global active_workout, latest_analysis
 
-    if camera_owner_id != g.current_user['id']:
-        return jsonify({
-            'status': 'error',
-            'message': 'Open the exercise workspace before starting a workout.'
-        }), 403
+    with _analyzer_lock:
+        with _camera_state_lock:
+            if camera_owner_id != g.current_user["id"]:
+                return jsonify({
+                    "status": "error",
+                    "message": "Open the exercise workspace before starting a workout."
+                }), 403
 
-    if active_workout is not None:
-        return jsonify({
-            'status': 'error',
-            'message': 'A workout is already active.'
-        }), 409
+            if active_workout is not None:
+                return jsonify({
+                    "status": "error",
+                    "message": "A workout is already active."
+                }), 409
 
-    analyzers[current_exercise].reset()
-    latest_analysis = {}
+            exercise = current_exercise
+            analyzers[exercise].reset()
+            latest_analysis = {}
 
-    now = datetime.now().astimezone()
+            now = datetime.now().astimezone()
 
-    active_workout = {
-        'user_id': g.current_user['id'],
-        'exercise': current_exercise,
-        'started_at': now.isoformat(),
-        'start_timestamp': time.monotonic(),
-        'paused': False,
-        'paused_at': None,
-        'total_paused_seconds': 0.0
-    }
+            active_workout = {
+                "user_id": g.current_user["id"],
+                "exercise": exercise,
+                "started_at": now.isoformat(),
+                "start_timestamp": time.monotonic(),
+                "paused": False,
+                "paused_at": None,
+                "total_paused_seconds": 0.0
+            }
 
-    return jsonify({
-        'status': 'success',
-        'message': 'Workout started.',
-        'exercise': current_exercise,
-        'started_at': active_workout['started_at']
-    })
+            return jsonify({
+                "status": "success",
+                "message": "Workout started.",
+                "exercise": exercise,
+                "started_at": active_workout["started_at"]
+            })
+
 
 
 @app.route('/pause_workout', methods=['POST'])
 @login_required
 def pause_workout():
-    if active_workout is None:
-        return jsonify({
-            'status': 'error',
-            'message': 'There is no active workout to pause.'
-        }), 400
+    with _camera_state_lock:
+        if active_workout is None:
+            return jsonify({
+                "status": "error",
+                "message": "There is no active workout to pause."
+            }), 400
 
-    if active_workout.get('user_id') != g.current_user['id']:
-        return jsonify({
-            'status': 'error',
-            'message': 'This workout belongs to another account.'
-        }), 403
+        if active_workout.get("user_id") != g.current_user["id"]:
+            return jsonify({
+                "status": "error",
+                "message": "This workout belongs to another account."
+            }), 403
 
-    if active_workout.get('paused', False):
-        return jsonify({
-            'status': 'error',
-            'message': 'The workout is already paused.'
-        }), 409
+        if active_workout.get("paused", False):
+            return jsonify({
+                "status": "error",
+                "message": "The workout is already paused."
+            }), 409
 
-    active_workout['paused'] = True
-    active_workout['paused_at'] = time.monotonic()
+        active_workout["paused"] = True
+        active_workout["paused_at"] = time.monotonic()
 
     return jsonify({
-        'status': 'success',
-        'message': 'Workout paused.',
-        'paused': True
+        "status": "success",
+        "message": "Workout paused.",
+        "paused": True
     })
+
 
 
 @app.route('/resume_workout', methods=['POST'])
 @login_required
 def resume_workout():
-    if active_workout is None:
-        return jsonify({
-            'status': 'error',
-            'message': 'There is no active workout to resume.'
-        }), 400
+    with _camera_state_lock:
+        if active_workout is None:
+            return jsonify({
+                "status": "error",
+                "message": "There is no active workout to resume."
+            }), 400
 
-    if active_workout.get('user_id') != g.current_user['id']:
-        return jsonify({
-            'status': 'error',
-            'message': 'This workout belongs to another account.'
-        }), 403
+        if active_workout.get("user_id") != g.current_user["id"]:
+            return jsonify({
+                "status": "error",
+                "message": "This workout belongs to another account."
+            }), 403
 
-    if not active_workout.get('paused', False):
-        return jsonify({
-            'status': 'error',
-            'message': 'The workout is not paused.'
-        }), 409
+        if not active_workout.get("paused", False):
+            return jsonify({
+                "status": "error",
+                "message": "The workout is not paused."
+            }), 409
 
-    now = time.monotonic()
-    paused_at = active_workout.get('paused_at')
+        now = time.monotonic()
+        paused_at = active_workout.get("paused_at")
 
-    if paused_at is not None:
-        active_workout['total_paused_seconds'] = (
-            float(active_workout.get('total_paused_seconds', 0.0))
-            + max(0.0, now - paused_at)
-        )
+        if paused_at is not None:
+            active_workout["total_paused_seconds"] = (
+                float(active_workout.get("total_paused_seconds", 0.0))
+                + max(0.0, now - paused_at)
+            )
 
-    active_workout['paused'] = False
-    active_workout['paused_at'] = None
+        active_workout["paused"] = False
+        active_workout["paused_at"] = None
 
     return jsonify({
-        'status': 'success',
-        'message': 'Workout resumed.',
-        'paused': False
+        "status": "success",
+        "message": "Workout resumed.",
+        "paused": False
     })
+
 
 
 @app.route('/finish_workout', methods=['POST'])
@@ -870,125 +969,135 @@ def resume_workout():
 def finish_workout():
     global active_workout
 
-    if active_workout is None:
-        return jsonify({
-            'status': 'error',
-            'message': 'There is no active workout to finish.'
-        }), 400
+    # Keep this lock until the database save completes. This prevents two
+    # simultaneous finish requests from saving the same workout twice.
+    with _camera_state_lock:
+        if active_workout is None:
+            return jsonify({
+                "status": "error",
+                "message": "There is no active workout to finish."
+            }), 400
 
-    if active_workout.get('user_id') != g.current_user['id']:
-        return jsonify({
-            'status': 'error',
-            'message': 'This workout belongs to another account.'
-        }), 403
+        if active_workout.get("user_id") != g.current_user["id"]:
+            return jsonify({
+                "status": "error",
+                "message": "This workout belongs to another account."
+            }), 403
 
-    try:
-        now_monotonic = time.monotonic()
-        paused_total = float(
-            active_workout.get('total_paused_seconds', 0.0)
-        )
+        try:
+            workout = dict(active_workout)
+            analysis = dict(latest_analysis)
 
-        if active_workout.get('paused', False):
-            paused_at = active_workout.get('paused_at')
-            if paused_at is not None:
-                paused_total += max(0.0, now_monotonic - paused_at)
-
-        duration = max(
-            0,
-            int(
-                now_monotonic
-                - active_workout['start_timestamp']
-                - paused_total
+            now_monotonic = time.monotonic()
+            paused_total = float(
+                workout.get("total_paused_seconds", 0.0)
             )
-        )
 
-        reps = int(
-            latest_analysis.get('rep_count', 0)
-        )
+            if workout.get("paused", False):
+                paused_at = workout.get("paused_at")
+                if paused_at is not None:
+                    paused_total += max(
+                        0.0, now_monotonic - paused_at
+                    )
 
-        form_score = float(
-            latest_analysis.get('form_score', 0)
-        )
+            duration = max(
+                0,
+                int(
+                    now_monotonic
+                    - workout["start_timestamp"]
+                    - paused_total
+                )
+            )
 
-        hold_seconds = max(
-            0.0,
-            float(latest_analysis.get('hold_seconds', 0) or 0)
-        )
+            reps = int(analysis.get("rep_count", 0))
+            form_score = float(analysis.get("form_score", 0))
+            hold_seconds = max(
+                0.0,
+                float(analysis.get("hold_seconds", 0) or 0)
+            )
 
-        completed_at = datetime.now().astimezone().isoformat()
+            completed_at = datetime.now().astimezone().isoformat()
 
-        workout_id = save_workout(
-            exercise=active_workout['exercise'],
-            reps=reps,
-            duration_seconds=duration,
-            form_score=form_score,
-            started_at=active_workout['started_at'],
-            completed_at=completed_at,
-            user_id=g.current_user['id'],
-            hold_seconds=hold_seconds
-        )
+            workout_id = save_workout(
+                exercise=workout["exercise"],
+                reps=reps,
+                duration_seconds=duration,
+                form_score=form_score,
+                started_at=workout["started_at"],
+                completed_at=completed_at,
+                user_id=g.current_user["id"],
+                hold_seconds=hold_seconds
+            )
 
-        result = {
-            'id': workout_id,
-            'exercise': active_workout['exercise'],
-            'reps': reps,
-            'duration_seconds': duration,
-            'form_score': round(form_score, 1),
-            'hold_seconds': round(hold_seconds, 1),
-            'completed_at': completed_at
-        }
+            result = {
+                "id": workout_id,
+                "exercise": workout["exercise"],
+                "reps": reps,
+                "duration_seconds": duration,
+                "form_score": round(form_score, 1),
+                "hold_seconds": round(hold_seconds, 1),
+                "completed_at": completed_at
+            }
 
-        active_workout = None
+            active_workout = None
 
-        return jsonify({
-            'status': 'success',
-            'message': 'Workout saved successfully.',
-            'workout': result
-        })
+            return jsonify({
+                "status": "success",
+                "message": "Workout saved successfully.",
+                "workout": result
+            })
 
-    except (ValueError, TypeError, sqlite3.Error) as error:
-        return jsonify({
-            'status': 'error',
-            'message': f'Could not save workout: {error}'
-        }), 500
+        except (ValueError, TypeError, sqlite3.Error):
+            app.logger.exception("Could not save workout.")
+            return jsonify({
+                "status": "error",
+                "message": "Could not save your workout. Please try again."
+            }), 500
+
 
 
 @app.route('/workout_status')
 @login_required
 def workout_status():
-    if (
-        active_workout is None
-        or active_workout.get('user_id') != g.current_user['id']
-    ):
-        return jsonify({
-            'active': False
-        })
+    with _camera_state_lock:
+        if (
+            active_workout is None
+            or active_workout.get("user_id") != g.current_user["id"]
+        ):
+            return jsonify({
+                "active": False
+            })
+
+        workout = dict(active_workout)
 
     now_monotonic = time.monotonic()
     paused_total = float(
-        active_workout.get('total_paused_seconds', 0.0)
+        workout.get("total_paused_seconds", 0.0)
     )
 
-    if active_workout.get('paused', False):
-        paused_at = active_workout.get('paused_at')
+    if workout.get("paused", False):
+        paused_at = workout.get("paused_at")
         if paused_at is not None:
-            paused_total += max(0.0, now_monotonic - paused_at)
+            paused_total += max(
+                0.0, now_monotonic - paused_at
+            )
 
     duration = max(
         0,
         int(
             now_monotonic
-            - active_workout['start_timestamp']
+            - workout["start_timestamp"]
             - paused_total
         )
     )
 
     return jsonify({
-        'active': True,
-        'exercise': active_workout['exercise'],
-        'duration_seconds': duration,
-        'paused': bool(active_workout.get('paused', False))
+        "active": True,
+        "exercise": workout["exercise"],
+        "duration_seconds": duration,
+        "paused": bool(workout.get("paused", False))
     })
+
 
 
 # ==========================================================
@@ -1017,10 +1126,11 @@ def api_workouts():
             'statistics': statistics
         })
 
-    except Exception as error:
+    except Exception:
+        app.logger.exception("Workout history API failed.")
         return jsonify({
             'status': 'error',
-            'message': str(error)
+            'message': 'Unable to load workout history. Please try again.'
         }), 500
 
 
@@ -1045,10 +1155,11 @@ def api_delete_workout(workout_id):
             'message': 'Workout deleted successfully.'
         })
 
-    except Exception as error:
+    except Exception:
+        app.logger.exception("Workout deletion API failed.")
         return jsonify({
             'status': 'error',
-            'message': str(error)
+            'message': 'Unable to delete this workout. Please try again.'
         }), 500
 
 
@@ -1384,71 +1495,72 @@ def admin_update_student_profile(student_id):
 def admin_delete_student(student_id):
     global camera_owner_id, camera_last_seen
 
-    student = get_user_by_id(student_id)
+    with _camera_state_lock:
+        student = get_user_by_id(student_id)
 
-    if not student or student.get("role") != "student":
-        flash("Student account was not found or cannot be deleted.", "error")
-        return redirect(url_for("admin_dashboard"))
+        if not student or student.get("role") != "student":
+            flash("Student account was not found or cannot be deleted.", "error")
+            return redirect(url_for("admin_dashboard"))
 
-    if active_workout is not None and active_workout.get("user_id") == student_id:
-        flash(
-            "This student has an active workout. Finish it before deleting the account.",
-            "error"
-        )
-        return redirect(url_for(
-            "admin_student_detail",
-            student_id=student_id
-        ))
-
-    confirmation = request.form.get("confirm_delete", "").strip()
-
-    if confirmation != "DELETE":
-        flash("Account deletion confirmation was not accepted.", "error")
-        return redirect(url_for(
-            "admin_student_detail",
-            student_id=student_id
-        ))
-
-    try:
-        with get_connection() as connection:
-            # Preserve workout history without retaining the student's identity.
-            connection.execute(
-                """
-                UPDATE workout_sessions
-                SET user_id = NULL
-                WHERE user_id = ?
-                """,
-                (student_id,)
+        if active_workout is not None and active_workout.get("user_id") == student_id:
+            flash(
+                "This student has an active workout. Finish it before deleting the account.",
+                "error"
             )
+            return redirect(url_for(
+                "admin_student_detail",
+                student_id=student_id
+            ))
 
-            # The user_profiles row is removed automatically by ON DELETE CASCADE.
-            cursor = connection.execute(
-                """
-                DELETE FROM users
-                WHERE id = ? AND role = 'student'
-                """,
-                (student_id,)
+        confirmation = request.form.get("confirm_delete", "").strip()
+
+        if confirmation != "DELETE":
+            flash("Account deletion confirmation was not accepted.", "error")
+            return redirect(url_for(
+                "admin_student_detail",
+                student_id=student_id
+            ))
+
+        try:
+            with get_connection() as connection:
+                # Preserve workout history without retaining the student's identity.
+                connection.execute(
+                    """
+                    UPDATE workout_sessions
+                    SET user_id = NULL
+                    WHERE user_id = ?
+                    """,
+                    (student_id,)
+                )
+
+                # The user_profiles row is removed automatically by ON DELETE CASCADE.
+                cursor = connection.execute(
+                    """
+                    DELETE FROM users
+                    WHERE id = ? AND role = 'student'
+                    """,
+                    (student_id,)
+                )
+
+                if cursor.rowcount != 1:
+                    raise ValueError("Student account could not be deleted.")
+
+        except (sqlite3.IntegrityError, ValueError) as error:
+            flash(
+                "The account could not be deleted safely: " + str(error),
+                "error"
             )
+            return redirect(url_for("admin_dashboard"))
 
-            if cursor.rowcount != 1:
-                raise ValueError("Student account could not be deleted.")
+        if camera_owner_id == student_id:
+            camera_owner_id = None
+            camera_last_seen = None
 
-    except (sqlite3.IntegrityError, ValueError) as error:
         flash(
-            "The account could not be deleted safely: " + str(error),
-            "error"
+            "Student account deleted. Historical workouts were preserved anonymously.",
+            "success"
         )
         return redirect(url_for("admin_dashboard"))
-
-    if camera_owner_id == student_id:
-        camera_owner_id = None
-        camera_last_seen = None
-
-    flash(
-        "Student account deleted. Historical workouts were preserved anonymously.",
-        "success"
-    )
-    return redirect(url_for("admin_dashboard"))
 
 
 @app.route(
@@ -1460,56 +1572,57 @@ def admin_delete_student(student_id):
 def admin_student_status(student_id):
     global camera_owner_id, camera_last_seen
 
-    student = get_user_by_id(student_id)
+    with _camera_state_lock:
+        student = get_user_by_id(student_id)
 
-    if not student or student.get("role") != "student":
-        flash("Student account was not found.", "error")
-        return redirect(url_for("admin_dashboard"))
+        if not student or student.get("role") != "student":
+            flash("Student account was not found.", "error")
+            return redirect(url_for("admin_dashboard"))
 
-    action = request.form.get("action", "").strip().lower()
+        action = request.form.get("action", "").strip().lower()
 
-    if action not in ("activate", "deactivate"):
-        flash("Invalid account action.", "error")
-        return redirect(url_for(
-            "admin_student_detail",
-            student_id=student_id
-        ))
-
-    activate = action == "activate"
-
-    if not activate:
-        if (
-            active_workout is not None
-            and active_workout.get("user_id") == student_id
-        ):
-            flash(
-                "This student has an active workout. "
-                "Finish the workout before deactivating the account.",
-                "error"
-            )
+        if action not in ("activate", "deactivate"):
+            flash("Invalid account action.", "error")
             return redirect(url_for(
                 "admin_student_detail",
                 student_id=student_id
             ))
 
-    if not set_user_active(student_id, activate):
-        flash("The student account could not be updated.", "error")
-        return redirect(url_for("admin_dashboard"))
+        activate = action == "activate"
 
-    if not activate and camera_owner_id == student_id:
-        camera_owner_id = None
-        camera_last_seen = None
+        if not activate:
+            if (
+                active_workout is not None
+                and active_workout.get("user_id") == student_id
+            ):
+                flash(
+                    "This student has an active workout. "
+                    "Finish the workout before deactivating the account.",
+                    "error"
+                )
+                return redirect(url_for(
+                    "admin_student_detail",
+                    student_id=student_id
+                ))
 
-    flash(
-        "Student account activated."
-        if activate else "Student account deactivated.",
-        "success"
-    )
+        if not set_user_active(student_id, activate):
+            flash("The student account could not be updated.", "error")
+            return redirect(url_for("admin_dashboard"))
 
-    return redirect(url_for(
-        "admin_student_detail",
-        student_id=student_id
-    ))
+        if not activate and camera_owner_id == student_id:
+            camera_owner_id = None
+            camera_last_seen = None
+
+        flash(
+            "Student account activated."
+            if activate else "Student account deactivated.",
+            "success"
+        )
+
+        return redirect(url_for(
+            "admin_student_detail",
+            student_id=student_id
+        ))
 
 
 # POSTUREAI ANALYTICS ROUTES
