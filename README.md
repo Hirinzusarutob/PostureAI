@@ -1,4 +1,6 @@
-# 🏋️ PostureAI — Intelligent Exercise Posture Analysis System
+﻿# 🏋️ PostureAI — Intelligent Exercise Posture Analysis System
+
+[![Live Demo](https://img.shields.io/badge/Live-Demo-brightgreen)](https://postureai-1-bygd.onrender.com)
 
 > Real-time AI-powered exercise posture analysis and correction using Computer Vision, MediaPipe, and Machine Learning.
 
@@ -137,27 +139,45 @@ If you prefer to set things up yourself:
 
 ```bash
 # ── 1. Create & activate a virtual environment ──────────────────────────────
+
+[![Live Demo](https://img.shields.io/badge/Live-Demo-brightgreen)](https://postureai-1-bygd.onrender.com)
 python -m venv venv
 
 # Windows
+
+[![Live Demo](https://img.shields.io/badge/Live-Demo-brightgreen)](https://postureai-1-bygd.onrender.com)
 venv\Scripts\activate
 
 # macOS / Linux
+
+[![Live Demo](https://img.shields.io/badge/Live-Demo-brightgreen)](https://postureai-1-bygd.onrender.com)
 source venv/bin/activate
 
 # ── 2. Install dependencies ──────────────────────────────────────────────────
+
+[![Live Demo](https://img.shields.io/badge/Live-Demo-brightgreen)](https://postureai-1-bygd.onrender.com)
 pip install -r requirements.txt
 
 # ── 3. Train ML models (one-time, ~30 seconds) ──────────────────────────────
+
+[![Live Demo](https://img.shields.io/badge/Live-Demo-brightgreen)](https://postureai-1-bygd.onrender.com)
 python train_model.py
 # Select option 2 → "Train all exercises"
 
+[![Live Demo](https://img.shields.io/badge/Live-Demo-brightgreen)](https://postureai-1-bygd.onrender.com)
+
 # ── 4. Verify the installation ───────────────────────────────────────────────
+
+[![Live Demo](https://img.shields.io/badge/Live-Demo-brightgreen)](https://postureai-1-bygd.onrender.com)
 python check_system.py
 
 # ── 5. Run ───────────────────────────────────────────────────────────────────
+
+[![Live Demo](https://img.shields.io/badge/Live-Demo-brightgreen)](https://postureai-1-bygd.onrender.com)
 python web_app.py          # web interface → http://localhost:5000
 # or
+
+[![Live Demo](https://img.shields.io/badge/Live-Demo-brightgreen)](https://postureai-1-bygd.onrender.com)
 python main_app.py         # standalone OpenCV desktop window
 ```
 
