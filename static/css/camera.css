@@ -1,0 +1,250 @@
+
+/* ==========================================================
+   POSTUREAI - BROWSER CAMERA INTERFACE
+   Scoped camera styling. Existing dashboard styles preserved.
+   ========================================================== */
+
+.video-panel {
+    min-width: 0;
+}
+
+.video-wrapper {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    min-height: 320px;
+    aspect-ratio: 16 / 9;
+    background: #050914;
+}
+
+/* Browser webcam preview */
+#cameraVideo.camera-preview {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    background: #050914;
+    transform: scaleX(-1);
+}
+
+/* Server-generated AI skeleton and feedback overlay */
+#cameraOverlay.camera-analysis-overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    pointer-events: none;
+    transform: scaleX(-1);
+}
+
+#cameraOverlay[hidden],
+#cameraVideo[hidden],
+.camera-placeholder[hidden] {
+    display: none !important;
+}
+
+/* Camera placeholder */
+.camera-placeholder {
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    padding: 24px;
+    text-align: center;
+    color: #e5edf8;
+    background:
+        radial-gradient(circle at center, rgba(28, 55, 85, .55), transparent 65%),
+        #080f1d;
+}
+
+.camera-placeholder-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 76px;
+    height: 76px;
+    border: 1px solid rgba(0, 220, 255, .35);
+    border-radius: 22px;
+    color: #20d9f5;
+    background: rgba(20, 200, 230, .10);
+    font-size: 30px;
+}
+
+.camera-placeholder h3 {
+    margin: 0;
+    font-size: 1.15rem;
+    font-weight: 700;
+}
+
+.camera-placeholder p {
+    max-width: 390px;
+    margin: 0;
+    color: #a9b8ca;
+    font-size: .88rem;
+    line-height: 1.6;
+}
+
+/* Start and stop controls */
+.camera-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+}
+
+.camera-start-btn,
+.camera-stop-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+    min-height: 43px;
+    padding: 10px 19px;
+    border: 1px solid transparent;
+    border-radius: 10px;
+    font: inherit;
+    font-size: .88rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: opacity .2s ease, transform .2s ease, background .2s ease;
+}
+
+.camera-start-btn {
+    color: #06131b;
+    background: linear-gradient(135deg, #20d9f5, #32e6b5);
+    box-shadow: 0 5px 18px rgba(32, 217, 245, .15);
+}
+
+.camera-stop-btn {
+    color: #fff;
+    background: rgba(220, 60, 75, .14);
+    border-color: rgba(255, 90, 105, .35);
+}
+
+.camera-start-btn:hover:not(:disabled),
+.camera-stop-btn:hover:not(:disabled) {
+    transform: translateY(-1px);
+}
+
+.camera-start-btn:disabled,
+.camera-stop-btn:disabled {
+    opacity: .45;
+    cursor: not-allowed;
+    transform: none;
+}
+
+/* Live status indicator */
+.camera-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    min-height: 36px;
+    padding: 7px 12px;
+    border: 1px solid var(--border, rgba(255,255,255,.12));
+    border-radius: 9px;
+    color: var(--text-muted, #a9b8ca);
+    background: var(--bg-card, rgba(255,255,255,.04));
+    font-size: .78rem;
+    line-height: 1.4;
+}
+
+.camera-status-dot {
+    flex: 0 0 9px;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: #8995a5;
+}
+
+.camera-status[data-state="loading"] .camera-status-dot {
+    background: #f5bd4f;
+    animation: postureCameraPulse 1s infinite;
+}
+
+.camera-status[data-state="live"] .camera-status-dot {
+    background: #25d995;
+    box-shadow: 0 0 10px rgba(37, 217, 149, .55);
+}
+
+.camera-status[data-state="error"] .camera-status-dot {
+    background: #ff5968;
+    box-shadow: 0 0 9px rgba(255, 89, 104, .4);
+}
+
+.camera-status[data-state="stopped"] .camera-status-dot {
+    background: #8995a5;
+}
+
+@keyframes postureCameraPulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: .35; }
+}
+
+/* Footer */
+#cameraFooterInfo {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+
+#cameraStatusText {
+    overflow-wrap: anywhere;
+}
+
+/* Mobile layout */
+@media (max-width: 700px) {
+    .video-wrapper {
+        min-height: 240px;
+        aspect-ratio: 4 / 3;
+    }
+
+    .camera-controls {
+        align-items: stretch;
+    }
+
+    .camera-start-btn,
+    .camera-stop-btn {
+        flex: 1 1 130px;
+    }
+
+    .camera-status {
+        flex: 1 1 100%;
+    }
+
+    .video-footer-bar {
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+}
+
+@media (max-width: 420px) {
+    .video-wrapper {
+        min-height: 210px;
+    }
+
+    .camera-placeholder {
+        padding: 14px;
+    }
+
+    .camera-placeholder-icon {
+        width: 58px;
+        height: 58px;
+        font-size: 23px;
+    }
+
+    .camera-placeholder h3 {
+        font-size: 1rem;
+    }
+}

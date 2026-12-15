@@ -21,6 +21,7 @@
     </style>
 <link rel="stylesheet" href="{{ url_for('static', filename='css/theme-toggle.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/premium-ui.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/camera.css') }}">
 
     <meta name="theme-color" content="#101827">
     <link rel="manifest" href="{{ url_for('static', filename='manifest.webmanifest') }}">
@@ -73,17 +74,56 @@
                 </div>
             </div>
 
-            <div class="video-wrapper">
-                <img src="{{ url_for('video_feed') }}" class="video-feed" id="videoFeed" alt="Live Camera Feed">
+            <div class="video-wrapper" id="cameraWrapper">
+
+                <video
+                    id="cameraVideo"
+                    class="video-feed camera-preview"
+                    autoplay
+                    playsinline
+                    muted
+                ></video>
+
+                <img
+                    id="cameraOverlay"
+                    class="camera-analysis-overlay"
+                    alt="AI posture analysis overlay"
+                    hidden
+                >
+
+                <div class="camera-placeholder" id="cameraPlaceholder">
+                    <div class="camera-placeholder-icon">
+                        <i class="fas fa-camera"></i>
+                    </div>
+                    <h3>Camera Not Started</h3>
+                    <p>Click Start Camera and allow browser camera permission.</p>
+                </div>
+
                 <div class="video-overlay-corner tl"></div>
                 <div class="video-overlay-corner tr"></div>
                 <div class="video-overlay-corner bl"></div>
                 <div class="video-overlay-corner br"></div>
+
+            </div>
+
+            <div class="camera-controls">
+                <button type="button" id="startCameraBtn" class="camera-start-btn">
+                    <i class="fas fa-video"></i> Start Camera
+                </button>
+
+                <button type="button" id="stopCameraBtn" class="camera-stop-btn" disabled>
+                    <i class="fas fa-video-slash"></i> Stop Camera
+                </button>
+
+                <div class="camera-status" id="cameraStatus" role="status" aria-live="polite">
+                    <span class="camera-status-dot"></span>
+                    <span id="cameraStatusText">Camera is stopped</span>
+                </div>
             </div>
 
             <div class="video-footer-bar">
-                <div class="vf-info">
-                    <i class="fas fa-camera"></i> Webcam Active
+                <div class="vf-info" id="cameraFooterInfo">
+                    <i class="fas fa-camera"></i> Camera permission required
                 </div>
                 <div class="vf-tip">
                     <i class="fas fa-lightbulb"></i> Stand 2-3m from camera for best results
@@ -238,6 +278,7 @@
     </div>
 
     <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/camera.js') }}"></script>
     <script>
         // Initialize exercise
         setExercise('{{ exercise }}');

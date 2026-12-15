@@ -698,6 +698,259 @@ def camera_heartbeat():
 
 
 
+@app.route('/camera_frame', methods=['POST'])
+@login_required
+def camera_frame():
+    """
+    Receive one JPEG frame captured by the user's browser webcam.
+
+    The browser owns the physical camera. Flask only receives image
+    frames and performs MediaPipe posture analysis.
+    """
+    global latest_analysis, camera_last_seen
+
+    user_id = g.current_user["id"]
+
+    # Verify that this logged-in user owns the exercise workspace.
+    with _camera_state_lock:
+        if camera_owner_id != user_id:
+            return jsonify({
+                "status": "error",
+                "message": "This account does not own the camera workspace."
+            }), 403
+
+        if (
+            active_workout is not None
+            and active_workout.get("user_id") != user_id
+        ):
+            return jsonify({
+                "status": "error",
+                "message": "The active workout belongs to another account."
+            }), 409
+
+        camera_last_seen = time.monotonic()
+
+    # Reject unexpectedly large uploads.
+    if request.content_length and request.content_length > 2 * 1024 * 1024:
+        return jsonify({
+            "status": "error",
+            "message": "Camera frame is too large."
+        }), 413
+
+    frame_bytes = request.get_data(cache=False)
+
+    if not frame_bytes or len(frame_bytes) > 2 * 1024 * 1024:
+        return jsonify({
+            "status": "error",
+            "message": "No valid camera frame was received."
+        }), 400
+
+    # Decode the browser-captured JPEG into an OpenCV BGR image.
+    encoded_frame = np.frombuffer(frame_bytes, dtype=np.uint8)
+    frame = cv2.imdecode(encoded_frame, cv2.IMREAD_COLOR)
+
+    if frame is None:
+        return jsonify({
+            "status": "error",
+            "message": "The uploaded camera image could not be decoded."
+        }), 400
+
+    # Keep server-side processing lightweight.
+    height, width = frame.shape[:2]
+
+    if width > 640:
+        new_height = max(1, int(height * (640 / width)))
+        frame = cv2.resize(
+            frame,
+            (640, new_height),
+            interpolation=cv2.INTER_AREA
+        )
+
+    h, w = frame.shape[:2]
+
+    try:
+        # MediaPipe and analyzers are shared resources.
+        # Never process two frames concurrently.
+        with _analyzer_lock:
+            frame, results = pose_detector.detect_pose(frame)
+            pose_detected = pose_detector.is_pose_detected()
+
+            with _camera_state_lock:
+                exercise_name = current_exercise
+                workout_paused = (
+                    active_workout is not None
+                    and active_workout.get("paused", False)
+                )
+
+                previous_analysis = dict(latest_analysis)
+                previous_analysis["feedback"] = list(
+                    latest_analysis.get("feedback", [])
+                )
+                previous_analysis["angles"] = dict(
+                    latest_analysis.get("angles", {})
+                )
+
+            if pose_detected:
+                landmarks = pose_detector.get_all_landmarks()
+
+                if workout_paused:
+                    analysis = previous_analysis or {
+                        "is_correct": True,
+                        "feedback": [],
+                        "rep_count": 0,
+                        "stage": "Paused",
+                        "form_score": 0,
+                        "angles": {},
+                        "hold_seconds": 0.0
+                    }
+                else:
+                    analyzer = analyzers.get(
+                        exercise_name,
+                        analyzers["squat"]
+                    )
+
+                    analysis = analyzer.analyze(landmarks)
+
+                    with _camera_state_lock:
+                        latest_analysis = analysis
+
+                is_correct = analysis.get("is_correct", False)
+
+                landmark_color = (
+                    (0, 255, 0) if is_correct else (0, 0, 255)
+                )
+
+                connection_color = (
+                    (0, 200, 0) if is_correct else (0, 0, 200)
+                )
+
+                frame = pose_detector.draw_landmarks(
+                    frame,
+                    landmark_color=landmark_color,
+                    connection_color=connection_color
+                )
+
+                frame = feedback_gen.draw_feedback_on_frame(
+                    frame,
+                    analysis.get("feedback", []),
+                    rep_count=analysis.get("rep_count", 0),
+                    exercise_name=exercise_name.replace("_", " "),
+                    stage=analysis.get("stage", "READY")
+                )
+
+                frame = feedback_gen.draw_angles_on_frame(
+                    frame,
+                    analysis.get("angles", {}),
+                    landmarks,
+                    frame.shape
+                )
+
+                score = max(
+                    0,
+                    min(100, int(analysis.get("form_score", 100)))
+                )
+
+                bar_width = int((score / 100) * 200)
+
+                bar_color = (
+                    (0, 255, 0) if score > 70
+                    else (0, 165, 255) if score > 40
+                    else (0, 0, 255)
+                )
+
+                cv2.rectangle(
+                    frame,
+                    (w - 250, 90),
+                    (w - 50, 110),
+                    (50, 50, 50),
+                    -1
+                )
+
+                cv2.rectangle(
+                    frame,
+                    (w - 250, 90),
+                    (w - 250 + bar_width, 110),
+                    bar_color,
+                    -1
+                )
+
+                cv2.putText(
+                    frame,
+                    f"Form: {score}%",
+                    (w - 250, 85),
+                    cv2.FONT_HERSHEY_SIMPLEX,
+                    0.5,
+                    COLOR_WHITE,
+                    1
+                )
+
+            else:
+                cv2.putText(
+                    frame,
+                    "Step into the camera frame",
+                    (max(10, w // 4), h // 2),
+                    cv2.FONT_HERSHEY_SIMPLEX,
+                    0.7,
+                    (0, 0, 255),
+                    2
+                )
+
+                if not workout_paused:
+                    with _camera_state_lock:
+                        latest_analysis = {}
+
+            if workout_paused:
+                cv2.rectangle(
+                    frame,
+                    (20, 20),
+                    (300, 65),
+                    (30, 30, 30),
+                    -1
+                )
+
+                cv2.putText(
+                    frame,
+                    "WORKOUT PAUSED",
+                    (35, 50),
+                    cv2.FONT_HERSHEY_SIMPLEX,
+                    0.8,
+                    (0, 200, 255),
+                    2
+                )
+
+        # Return the annotated image to the browser.
+        success, buffer = cv2.imencode(
+            ".jpg",
+            frame,
+            [cv2.IMWRITE_JPEG_QUALITY, 75]
+        )
+
+        if not success:
+            return jsonify({
+                "status": "error",
+                "message": "Could not encode the analyzed camera frame."
+            }), 500
+
+        return Response(
+            buffer.tobytes(),
+            mimetype="image/jpeg",
+            headers={
+                "Cache-Control": "no-store, no-cache, must-revalidate",
+                "Pragma": "no-cache",
+                "X-Content-Type-Options": "nosniff"
+            }
+        )
+
+    except Exception:
+        app.logger.exception("Browser camera frame processing failed")
+
+        return jsonify({
+            "status": "error",
+            "message": "Posture analysis failed while processing this frame."
+        }), 500
+
+
+
 @app.route('/video_feed')
 @login_required
 def video_feed():

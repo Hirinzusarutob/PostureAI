@@ -101,3 +101,12 @@ android-app/node_modules/
 /README.md.owner-backup
 /web_app.py.pwa-backup
 /.gitignore.before-cleanup-backup
+
+# PostgreSQL migration backups - never commit
+/backups/
+
+# Temporary admin credential reset helper
+/reset_admin_credentials_temp.py
+
+# Sensitive local database migration exports
+/database_migration/*.json
