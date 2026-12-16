@@ -1,10 +1,11 @@
 ﻿import os
-import requests
+
+from google import genai
+from google.genai import types
 
 
-DEFAULT_MODEL = "llama3.2:3b"
-DEFAULT_OLLAMA_URL = "http://127.0.0.1:11434"
-REQUEST_TIMEOUT_SECONDS = 180
+DEFAULT_MODEL = "gemini-3.8-flash"
+REQUEST_TIMEOUT_SECONDS = 45
 MAX_MESSAGE_LENGTH = 1200
 
 
@@ -47,29 +48,26 @@ RESPONSE STYLE
 
 
 class ChatbotError(Exception):
-    """Base exception for local chatbot failures."""
+    """Base exception for chatbot failures."""
 
 
 class ChatbotUnavailableError(ChatbotError):
-    """Raised when the local Ollama service cannot be reached."""
+    """Raised when the Gemini service is unavailable."""
 
 
 class ChatbotResponseError(ChatbotError):
-    """Raised when the local model returns an unusable response."""
+    """Raised when Gemini returns an unusable response."""
 
 
-def get_ollama_url():
-    return os.environ.get(
-        "POSTUREAI_OLLAMA_URL",
-        DEFAULT_OLLAMA_URL
-    ).rstrip("/")
+def get_api_key():
+    return os.environ.get("GEMINI_API_KEY", "").strip()
 
 
 def get_model_name():
-    return os.environ.get(
-        "POSTUREAI_OLLAMA_MODEL",
-        DEFAULT_MODEL
-    ).strip() or DEFAULT_MODEL
+    return (
+        os.environ.get("POSTUREAI_GEMINI_MODEL", DEFAULT_MODEL).strip()
+        or DEFAULT_MODEL
+    )
 
 
 def build_system_prompt(user_context=None):
@@ -105,73 +103,89 @@ def generate_chat_response(
             f"Message must not exceed {MAX_MESSAGE_LENGTH} characters."
         )
 
-    messages = [
-        {
-            "role": "system",
-            "content": build_system_prompt(user_context)
-        }
-    ]
+    api_key = get_api_key()
+
+    if not api_key:
+        raise ChatbotUnavailableError(
+            "The chatbot is not configured yet. Please contact the administrator."
+        )
+
+    contents = []
 
     if conversation_history:
         for item in conversation_history[-12:]:
+            if not isinstance(item, dict):
+                continue
+
             role = item.get("role")
             content = item.get("message") or item.get("content")
 
-            if role not in ("user", "assistant"):
+            if role not in ("user", "assistant", "model"):
                 continue
 
             if not isinstance(content, str) or not content.strip():
                 continue
 
-            messages.append({
-                "role": role,
-                "content": content[:6000]
-            })
+            contents.append(
+                types.Content(
+                    role="model" if role == "assistant" else role,
+                    parts=[types.Part.from_text(text=content[:6000])]
+                )
+            )
 
-    messages.append({
-        "role": "user",
-        "content": message
-    })
+    contents.append(
+        types.Content(
+            role="user",
+            parts=[types.Part.from_text(text=message)]
+        )
+    )
 
-    payload = {
-        "model": get_model_name(),
-        "messages": messages,
-        "stream": False,
-        "options": {
-            "temperature": 0.4,
-            "num_predict": 400
-        }
-    }
+    client = None
 
     try:
-        response = requests.post(
-            get_ollama_url() + "/api/chat",
-            json=payload,
-            timeout=REQUEST_TIMEOUT_SECONDS
+        client = genai.Client(api_key=api_key)
+
+        response = client.models.generate_content(
+            model=get_model_name(),
+            contents=contents,
+            config=types.GenerateContentConfig(
+                system_instruction=build_system_prompt(user_context),
+                thinking_config=types.ThinkingConfig(thinking_level="LOW"),
+                max_output_tokens=400
+            )
         )
-        response.raise_for_status()
-        data = response.json()
 
-    except requests.RequestException as error:
+        answer = response.text
+
+    except Exception as error:
+        error_message = str(error).lower()
+
+        if any(term in error_message for term in (
+            "api key",
+            "permission denied",
+            "unauthenticated",
+            "invalid argument",
+            "not found",
+            "quota",
+            "resource_exhausted"
+        )):
+            raise ChatbotUnavailableError(
+                "Gemini could not process the request. "
+                "Check the API key, model configuration, and API quota."
+            ) from error
+
         raise ChatbotUnavailableError(
-            "The local AI service is temporarily unavailable. "
-            "Please check that Ollama is running and try again."
+            "The AI service is temporarily unavailable. Please try again."
         ) from error
 
-    except ValueError as error:
-        raise ChatbotResponseError(
-            "The local AI returned an invalid response."
-        ) from error
-
-    answer = (
-        data.get("message", {}).get("content", "")
-        if isinstance(data, dict)
-        else ""
-    )
+    finally:
+        if client is not None:
+            client.close()
 
     if not isinstance(answer, str) or not answer.strip():
         raise ChatbotResponseError(
-            "The local AI returned an empty response. Please try again."
+            "The AI returned an empty response. Please try again."
         )
 
     return answer.strip()
+
