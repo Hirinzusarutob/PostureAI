@@ -1,64 +1,6 @@
-﻿import sqlite3
-from pathlib import Path
-from datetime import datetime
+﻿from datetime import datetime
 
-BASE_DIR = Path(__file__).resolve().parent
-DATA_DIR = BASE_DIR / "data"
-DATABASE_PATH = DATA_DIR / "postureai.db"
-
-
-def get_connection():
-    DATA_DIR.mkdir(parents=True, exist_ok=True)
-    connection = sqlite3.connect(str(DATABASE_PATH), timeout=15)
-    connection.row_factory = sqlite3.Row
-    connection.execute("PRAGMA foreign_keys = ON")
-    return connection
-
-
-def initialize_database():
-    with get_connection() as connection:
-        connection.execute("""
-            CREATE TABLE IF NOT EXISTS workout_sessions (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                exercise TEXT NOT NULL,
-                reps INTEGER NOT NULL DEFAULT 0,
-                duration_seconds INTEGER NOT NULL DEFAULT 0,
-                form_score REAL NOT NULL DEFAULT 0,
-                hold_seconds REAL NOT NULL DEFAULT 0,
-                started_at TEXT NOT NULL,
-                completed_at TEXT NOT NULL,
-                created_at TEXT NOT NULL
-            )
-        """)
-
-        columns = {
-            row["name"]
-            for row in connection.execute(
-                "PRAGMA table_info(workout_sessions)"
-            ).fetchall()
-        }
-
-        if "user_id" not in columns:
-            connection.execute("""
-                ALTER TABLE workout_sessions
-                ADD COLUMN user_id INTEGER REFERENCES users(id)
-            """)
-
-        if "hold_seconds" not in columns:
-            connection.execute("""
-                ALTER TABLE workout_sessions
-                ADD COLUMN hold_seconds REAL NOT NULL DEFAULT 0
-            """)
-
-        connection.execute("""
-            CREATE INDEX IF NOT EXISTS idx_workout_completed_at
-            ON workout_sessions(completed_at)
-        """)
-
-        connection.execute("""
-            CREATE INDEX IF NOT EXISTS idx_workouts_user_completed
-            ON workout_sessions(user_id, completed_at)
-        """)
+from database import get_connection
 
 
 def save_workout(
@@ -89,14 +31,18 @@ def save_workout(
         cursor = connection.execute("""
             INSERT INTO workout_sessions (
                 user_id, exercise, reps, duration_seconds,
-                form_score, hold_seconds, started_at, completed_at, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                form_score, hold_seconds, started_at,
+                completed_at, created_at
+            )
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+            RETURNING id
         """, (
             int(user_id), exercise, reps, duration_seconds,
-            form_score, hold_seconds, started_at, completed_at, created_at
+            form_score, hold_seconds, started_at,
+            completed_at, created_at
         ))
 
-        return cursor.lastrowid
+        return cursor.fetchone()["id"]
 
 
 def _scope_clause(user_id=None, is_admin=False):
@@ -106,7 +52,7 @@ def _scope_clause(user_id=None, is_admin=False):
     if user_id is None:
         return " WHERE 1 = 0", ()
 
-    return " WHERE user_id = ?", (int(user_id),)
+    return " WHERE user_id = %s", (int(user_id),)
 
 
 def get_workout_history(limit=100, user_id=None, is_admin=False):
@@ -120,7 +66,7 @@ def get_workout_history(limit=100, user_id=None, is_admin=False):
             FROM workout_sessions
             {where}
             ORDER BY id DESC
-            LIMIT ?
+            LIMIT %s
         """, (*params, limit)).fetchall()
 
         return [dict(row) for row in rows]
@@ -144,20 +90,22 @@ def get_workout_statistics(user_id=None, is_admin=False):
 
 
 def delete_workout(workout_id, user_id=None, is_admin=False):
-    where, params = _scope_clause(user_id, is_admin)
-
     if not is_admin and user_id is None:
         return False
 
     with get_connection() as connection:
         cursor = connection.execute(
-            f"DELETE FROM workout_sessions WHERE id = ?"
-            + (" AND user_id = ?" if not is_admin else ""),
-            (int(workout_id), int(user_id))
-            if not is_admin else (int(workout_id),)
+            """
+            DELETE FROM workout_sessions
+            WHERE id = %s
+            """ + (
+                " AND user_id = %s" if not is_admin else ""
+            ),
+            (
+                (int(workout_id), int(user_id))
+                if not is_admin
+                else (int(workout_id),)
+            )
         )
 
         return cursor.rowcount > 0
-
-
-initialize_database()

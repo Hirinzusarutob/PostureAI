@@ -1,7 +1,14 @@
 ﻿import os
+from pathlib import Path
 
+from dotenv import load_dotenv
 from google import genai
 from google.genai import types
+
+
+# Load API credentials from the project's local .env file.
+ENV_FILE = Path(__file__).resolve().parent / ".env"
+load_dotenv(ENV_FILE)
 
 
 DEFAULT_MODEL = "gemini-3.8-flash"

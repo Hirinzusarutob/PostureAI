@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -31,12 +31,14 @@ input:focus{outline:2px solid #93c5fd;border-color:#2563eb}
 .logout-button{border:0;background:#172033;color:#fff;padding:9px 14px;border-radius:8px;font:inherit;cursor:pointer}
 @media(max-width:600px){.wrap{padding:14px;margin-top:90px}.panel{padding:20px}h1{font-size:24px}}
 </style>
-<link rel="stylesheet" href="{{ url_for('static', filename='css/theme-toggle.css') }}">
 
-    <meta name="theme-color" content="#101827">
+
+    <meta name="theme-color" content="#f3f6fb">
     <link rel="manifest" href="{{ url_for('static', filename='manifest.webmanifest') }}">
     <link rel="apple-touch-icon" href="{{ url_for('static', filename='icons/apple-touch-icon.png') }}">
 
+
+<link rel="stylesheet" href="{{ url_for('static', filename='css/white-theme.css') }}">
 </head>
 <body>
 <main class="wrap">
@@ -94,8 +96,9 @@ input:focus{outline:2px solid #93c5fd;border-color:#2563eb}
 </form>
 </section>
 </main>
+    {% include "_license_notice.html" %}
     {% include "_chatbot_widget.html" %}
-<script defer src="{{ url_for('static', filename='js/theme-toggle.js') }}"></script>
+
 
 <script>
 if ("serviceWorker" in navigator) {

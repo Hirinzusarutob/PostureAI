@@ -3,7 +3,7 @@ from pathlib import Path
 from flask_wtf.csrf import CSRFProtect
 """
 web_app.py - PostureAI Flask application
-Existing camera and exercise analysis + SQLite workout history.
+Existing camera and exercise analysis + PostgreSQL workout history.
 """
 
 import cv2
@@ -11,7 +11,7 @@ import time
 import json
 import numpy as np
 import atexit
-import sqlite3
+import psycopg
 import secrets
 import os
 from functools import wraps
@@ -53,7 +53,6 @@ from workout_database import (
 )
 
 from chatbot_database import (
-    initialize_chatbot_database,
     save_chat_message,
     get_chat_history,
     clear_chat_history,
@@ -79,6 +78,20 @@ app = Flask(
     template_folder=TEMPLATES_DIR,
     static_folder=STATIC_DIR
 )
+
+@app.route("/license")
+def license_page():
+    license_path = Path(__file__).resolve().parent / "LICENSE"
+
+    if not license_path.is_file():
+        return "License file unavailable.", 404
+
+    license_text = license_path.read_text(encoding="utf-8")
+
+    return app.response_class(
+        license_text,
+        mimetype="text/plain"
+    )
 
 @app.route("/service-worker.js")
 def service_worker():
@@ -129,9 +142,6 @@ app.config.update(
 csrf = CSRFProtect(app)
 
 
-
-# Initialize the per-user chatbot conversation store.
-initialize_chatbot_database()
 
 # Lightweight per-process chatbot request rate limiter.
 _chatbot_request_times = defaultdict(deque)
@@ -326,7 +336,7 @@ def register():
         except ValueError as error:
             flash(str(error), "error")
 
-        except sqlite3.IntegrityError:
+        except psycopg.IntegrityError:
             flash("That username or email is already registered.", "error")
 
     return render_template("register.html")
@@ -758,11 +768,11 @@ def camera_frame():
     # Keep server-side processing lightweight.
     height, width = frame.shape[:2]
 
-    if width > 640:
-        new_height = max(1, int(height * (640 / width)))
+    if width > 960:
+        new_height = max(1, int(height * (960 / width)))
         frame = cv2.resize(
             frame,
-            (640, new_height),
+            (960, new_height),
             interpolation=cv2.INTER_AREA
         )
 
@@ -922,7 +932,7 @@ def camera_frame():
         success, buffer = cv2.imencode(
             ".jpg",
             frame,
-            [cv2.IMWRITE_JPEG_QUALITY, 75]
+            [cv2.IMWRITE_JPEG_QUALITY, 85]
         )
 
         if not success:
@@ -1333,7 +1343,7 @@ def finish_workout():
                 "workout": result
             })
 
-        except (ValueError, TypeError, sqlite3.Error):
+        except (ValueError, TypeError, psycopg.Error):
             app.logger.exception("Could not save workout.")
             return jsonify({
                 "status": "error",
@@ -1488,7 +1498,7 @@ def student_profile():
                 flash("Your profile was updated successfully.", "success")
             except ValueError as error:
                 flash(str(error), "error")
-            except sqlite3.IntegrityError:
+            except psycopg.IntegrityError:
                 flash("That email address is already used by another account.", "error")
 
             return redirect(url_for("student_profile"))
@@ -1522,7 +1532,7 @@ def student_profile():
             """
             SELECT display_name
             FROM user_profiles
-            WHERE user_id = ?
+            WHERE user_id = %s
             """,
             (user["id"],)
         ).fetchone()
@@ -1555,7 +1565,7 @@ def student_dashboard():
             """
             SELECT display_name
             FROM user_profiles
-            WHERE user_id = ?
+            WHERE user_id = %s
             """,
             (user["id"],)
         ).fetchone()
@@ -1647,7 +1657,7 @@ def admin_create_student():
         except ValueError as error:
             flash(str(error), "error")
             return render_template("admin_create_student.html")
-        except sqlite3.IntegrityError:
+        except psycopg.IntegrityError:
             flash("That username or email address is already registered.", "error")
             return render_template("admin_create_student.html")
 
@@ -1671,7 +1681,7 @@ def admin_student_detail(student_id):
         profile = connection.execute("""
             SELECT display_name
             FROM user_profiles
-            WHERE user_id = ?
+            WHERE user_id = %s
         """, (student_id,)).fetchone()
 
     student["display_name"] = (
@@ -1734,8 +1744,8 @@ def admin_update_student_profile(student_id):
             connection.execute(
                 """
                 UPDATE users
-                SET email = ?
-                WHERE id = ? AND role = 'student'
+                SET email = %s
+                WHERE id = %s AND role = 'student'
                 """,
                 (email, student_id)
             )
@@ -1745,15 +1755,15 @@ def admin_update_student_profile(student_id):
                 INSERT INTO user_profiles (
                     user_id, display_name, created_at, updated_at
                 )
-                VALUES (?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+                VALUES (%s, %s, CURRENT_TIMESTAMP::text, CURRENT_TIMESTAMP::text)
                 ON CONFLICT(user_id) DO UPDATE SET
                     display_name = excluded.display_name,
-                    updated_at = CURRENT_TIMESTAMP
+                    updated_at = CURRENT_TIMESTAMP::text
                 """,
                 (student_id, display_name)
             )
 
-    except sqlite3.IntegrityError:
+    except psycopg.IntegrityError:
         flash(
             "That email address is already registered to another account.",
             "error"
@@ -1814,7 +1824,7 @@ def admin_delete_student(student_id):
                     """
                     UPDATE workout_sessions
                     SET user_id = NULL
-                    WHERE user_id = ?
+                    WHERE user_id = %s
                     """,
                     (student_id,)
                 )
@@ -1823,7 +1833,7 @@ def admin_delete_student(student_id):
                 cursor = connection.execute(
                     """
                     DELETE FROM users
-                    WHERE id = ? AND role = 'student'
+                    WHERE id = %s AND role = 'student'
                     """,
                     (student_id,)
                 )
@@ -1831,7 +1841,7 @@ def admin_delete_student(student_id):
                 if cursor.rowcount != 1:
                     raise ValueError("Student account could not be deleted.")
 
-        except (sqlite3.IntegrityError, ValueError) as error:
+        except (psycopg.IntegrityError, ValueError) as error:
             flash(
                 "The account could not be deleted safely: " + str(error),
                 "error"

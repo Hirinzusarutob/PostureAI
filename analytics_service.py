@@ -1,8 +1,6 @@
-﻿import sqlite3
-from pathlib import Path
-from datetime import date, timedelta
+﻿from datetime import date, timedelta
 
-DATABASE_PATH = Path(__file__).resolve().parent / "data" / "postureai.db"
+from database import get_connection
 
 
 def get_analytics_data(user_id=None, is_admin=False):
@@ -16,25 +14,25 @@ def get_analytics_data(user_id=None, is_admin=False):
         scope_sql = ""
         scope_params = ()
     elif user_id is not None:
-        scope_sql = " WHERE user_id = ?"
+        scope_sql = " WHERE user_id = %s"
         scope_params = (int(user_id),)
     else:
         scope_sql = " WHERE 1 = 0"
         scope_params = ()
 
     daily_condition = (
-        "WHERE substr(completed_at, 1, 10) >= ?"
-        + (" AND user_id = ?" if not is_admin else "")
+        "WHERE LEFT(completed_at, 10) >= %s"
+        + (" AND user_id = %s" if not is_admin else "")
     )
+
     daily_params = (dates[0],)
+
     if not is_admin and user_id is not None:
         daily_params += (int(user_id),)
     elif not is_admin:
         daily_condition += " AND 1 = 0"
 
-    with sqlite3.connect(str(DATABASE_PATH), timeout=15) as connection:
-        connection.row_factory = sqlite3.Row
-
+    with get_connection() as connection:
         totals = connection.execute(f"""
             SELECT COUNT(*) AS total_workouts,
                    COALESCE(SUM(reps), 0) AS total_reps,
@@ -46,14 +44,14 @@ def get_analytics_data(user_id=None, is_admin=False):
         """, scope_params).fetchone()
 
         daily_rows = connection.execute(f"""
-            SELECT substr(completed_at, 1, 10) AS workout_date,
+            SELECT LEFT(completed_at, 10) AS workout_date,
                    COUNT(*) AS workouts,
                    COALESCE(SUM(reps), 0) AS reps,
                    COALESCE(SUM(duration_seconds), 0) AS seconds
             FROM workout_sessions
             {daily_condition}
-            GROUP BY workout_date
-            ORDER BY workout_date
+            GROUP BY LEFT(completed_at, 10)
+            ORDER BY LEFT(completed_at, 10)
         """, daily_params).fetchall()
 
         exercise_rows = connection.execute(f"""

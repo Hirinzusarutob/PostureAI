@@ -21,3 +21,4 @@ psycopg[binary]>=3.2,<4
 
 # Google Gemini AI SDK
 google-genai>=2.0.0,<3.0.0
+python-dotenv>=1.0.0,<2.0.0

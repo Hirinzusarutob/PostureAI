@@ -110,3 +110,15 @@ android-app/node_modules/
 
 # Sensitive local database migration exports
 /database_migration/*.json
+
+# Local database and development backups
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+*.sqlite-backup
+*.backup*
+camera_debug.txt
+exercise_debug.txt
+camera_diagnostic.py
