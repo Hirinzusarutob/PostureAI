@@ -34,7 +34,6 @@ from auth_database import (
     change_student_password
 )
 
-from utils.pose_detector import PoseDetector
 from utils.feedback_generator import FeedbackGenerator
 from utils.angle_calculator import get_exercise_angles
 
@@ -379,7 +378,7 @@ def logout():
 
 
 # Existing analysis components
-pose_detector = PoseDetector(static_image_mode=False)
+pose_detector = None
 feedback_gen = FeedbackGenerator()
 
 analyzers = {
@@ -405,6 +404,17 @@ camera = None
 active_workout = None
 camera_owner_id = None
 camera_last_seen = None
+
+def initialize_pose_detector():
+    """Load the MediaPipe Pose model on demand after the user starts the camera."""
+    global pose_detector
+
+    if pose_detector is None:
+        from utils.pose_detector import PoseDetector
+        pose_detector = PoseDetector(static_image_mode=False)
+
+    return pose_detector
+
 
 CAMERA_OWNER_TIMEOUT_SECONDS = 60
 
@@ -495,8 +505,9 @@ def generate_frames():
         # Serialize detection, analysis, and drawing to prevent concurrent
         # access while allowing other requests to read workout state.
         with _analyzer_lock:
-            frame, results = pose_detector.detect_pose(frame)
-            pose_detected = pose_detector.is_pose_detected()
+            detector = initialize_pose_detector()
+            frame, results = detector.detect_pose(frame)
+            pose_detected = detector.is_pose_detected()
 
             with _camera_state_lock:
                 exercise_name = current_exercise
@@ -513,7 +524,7 @@ def generate_frames():
                 )
 
             if pose_detected:
-                landmarks = pose_detector.get_all_landmarks()
+                landmarks = detector.get_all_landmarks()
 
                 if workout_paused:
                     analysis = previous_analysis or {
@@ -544,7 +555,7 @@ def generate_frames():
                     else (0, 0, 200)
                 )
 
-                frame = pose_detector.draw_landmarks(
+                frame = detector.draw_landmarks(
                     frame,
                     landmark_color=lm_color,
                     connection_color=conn_color
@@ -601,7 +612,7 @@ def generate_frames():
                 # Keep the AI overlay visible as soon as the webcam is active,
                 # even before a full body pose is detected. This also allows
                 # face/hand landmarks and BODY/ FACE / HAND status to render.
-                frame = pose_detector.draw_landmarks(
+                frame = detector.draw_landmarks(
                     frame,
                     landmark_color=(0, 255, 255),
                     connection_color=(255, 255, 255)
@@ -762,6 +773,36 @@ def _camera_diag(stage, **details):
         app.logger.warning("[CAMERA-DIAG] %s %s", stage, extra)
 
 
+@app.route('/initialize_pose', methods=['POST'])
+@login_required
+def initialize_pose():
+    """Initialize and warm the MediaPipe model when the user starts the webcam."""
+    user_id = g.current_user["id"]
+
+    if not ensure_camera_owner(user_id):
+        return jsonify({
+            "status": "error",
+            "message": "The live exercise workspace is being used by another account."
+        }), 409
+
+    try:
+        with _analyzer_lock:
+            detector = initialize_pose_detector()
+            # The model is now loaded and ready for the first browser frame.
+            return jsonify({
+                "status": "success",
+                "message": "MediaPipe Pose is ready.",
+                "model": "MediaPipe Pose",
+                "model_complexity": detector.pose is not None
+            })
+    except Exception:
+        app.logger.exception("Could not initialize MediaPipe Pose.")
+        return jsonify({
+            "status": "error",
+            "message": "MediaPipe could not initialize on the server. Check the Render logs and deployment dependencies."
+        }), 503
+
+
 @app.route('/camera_frame', methods=['POST'])
 @login_required
 def camera_frame():
@@ -842,17 +883,18 @@ def camera_frame():
         # MediaPipe and analyzers are shared resources.
         # Never process two frames concurrently.
         with _analyzer_lock:
+            detector = initialize_pose_detector()
             _camera_diag("mediapipe_inference_start", width=w, height=h)
-            frame, results = pose_detector.detect_pose(frame)
+            frame, results = detector.detect_pose(frame)
             _camera_diag("mediapipe_inference_complete")
 
-            pose_detected = pose_detector.is_pose_detected()
+            pose_detected = detector.is_pose_detected()
             _camera_diag("pose_state_read", detected=pose_detected)
 
             # Draw the MediaPipe body skeleton immediately after detection.
             # Exercise scoring must never prevent the skeleton from appearing.
             if pose_detected:
-                frame = pose_detector.draw_landmarks(
+                frame = detector.draw_landmarks(
                     frame,
                     landmark_color=(0, 255, 0),
                     connection_color=(255, 255, 255)
@@ -874,7 +916,7 @@ def camera_frame():
                 )
 
             if pose_detected:
-                landmarks = pose_detector.get_all_landmarks()
+                landmarks = detector.get_all_landmarks()
 
                 if workout_paused:
                     analysis = previous_analysis or {
@@ -968,7 +1010,7 @@ def camera_frame():
             else:
                 # Draw available face/hand landmarks and the live diagnostic
                 # HUD even when the full 33-point body pose is not detected.
-                frame = pose_detector.draw_landmarks(
+                frame = detector.draw_landmarks(
                     frame,
                     landmark_color=(0, 255, 255),
                     connection_color=(255, 255, 255)
@@ -1065,7 +1107,7 @@ def camera_frame():
                     continue
 
             rendered_joint_count = len(body_points)
-            for joint_a, joint_b in pose_detector.mp_pose.POSE_CONNECTIONS:
+            for joint_a, joint_b in detector.mp_pose.POSE_CONNECTIONS:
                 if joint_a in body_points and joint_b in body_points:
                     cv2.line(
                         frame, body_points[joint_a], body_points[joint_b],
@@ -1234,7 +1276,7 @@ def set_exercise():
 def get_analysis():
     # Keep pose-detector access serialized with the camera analysis thread.
     with _analyzer_lock:
-        pose_detected = bool(pose_detector.is_pose_detected())
+        pose_detected = bool(pose_detector and pose_detector.is_pose_detected())
 
         with _camera_state_lock:
             if not ensure_camera_owner(g.current_user["id"]):
@@ -1312,6 +1354,8 @@ def get_analysis():
 @app.route('/reset_counter', methods=['POST'])
 @login_required
 def reset_counter():
+    global latest_analysis
+
     with _analyzer_lock:
         with _camera_state_lock:
             if camera_owner_id != g.current_user["id"]:
@@ -1326,6 +1370,41 @@ def reset_counter():
 
     return jsonify({"status": "success"})
 
+
+
+@app.route('/reset_workout', methods=['POST'])
+@login_required
+def reset_workout():
+    """Discard the active workout and reset its analyzer without saving history."""
+    global active_workout, latest_analysis
+
+    with _analyzer_lock:
+        with _camera_state_lock:
+            user_id = g.current_user["id"]
+
+            if camera_owner_id != user_id:
+                return jsonify({
+                    "status": "error",
+                    "message": "Open the exercise workspace before resetting."
+                }), 403
+
+            if (
+                active_workout is not None
+                and active_workout.get("user_id") != user_id
+            ):
+                return jsonify({
+                    "status": "error",
+                    "message": "This workout belongs to another account."
+                }), 403
+
+            analyzers[current_exercise].reset()
+            latest_analysis = {}
+            active_workout = None
+
+    return jsonify({
+        "status": "success",
+        "message": "Workout reset. No session was saved."
+    })
 
 
 @app.route('/history')
