@@ -10,6 +10,7 @@
 
     const video = document.getElementById("cameraVideo");
     const overlay = document.getElementById("cameraOverlay");
+    const liveSkeleton = document.getElementById("liveSkeleton");
     const startButton = document.getElementById("startCameraBtn");
     const stopButton = document.getElementById("stopCameraBtn");
     const placeholder = document.getElementById("cameraPlaceholder");
@@ -23,6 +24,19 @@
     }
 
     let mediaStream = null;
+    let poseWorker = null;
+    let workerReady = false;
+    let workerBusy = false;
+    let localFrameCallback = null;
+    let localFpsFrames = 0;
+    let localFpsStartedAt = performance.now();
+    let lastLandmarkPostAt = 0;
+    let landmarkPostInFlight = false;
+    let localAnalysisFps = 0;
+    let scoringFps = 0;
+    let scoringFrames = 0;
+    let scoringStartedAt = performance.now();
+    let liveSkeletonContext = liveSkeleton ? liveSkeleton.getContext("2d") : null;
     let captureCanvas = document.createElement("canvas");
     let captureContext = captureCanvas.getContext("2d", { willReadFrequently: true });
 
@@ -152,6 +166,10 @@
         video.hidden = false;
         video.style.display = "block";
 
+        if (liveSkeletonContext && liveSkeleton) {
+            liveSkeletonContext.clearRect(0, 0, liveSkeleton.width, liveSkeleton.height);
+        }
+
         if (previousObjectURL) {
             URL.revokeObjectURL(previousObjectURL);
             previousObjectURL = null;
@@ -230,6 +248,14 @@
     }
 
     function stopCamera() {
+        if (poseWorker) {
+            poseWorker.terminate();
+            poseWorker = null;
+        }
+        workerReady = false;
+        workerBusy = false;
+        localFrameCallback = null;
+        landmarkPostInFlight = false;
         sessionNumber++;
         isCameraRunning = false;
         window.postureAIMediaPipeReady = false;
@@ -733,6 +759,190 @@
         }
     }
 
+    function drawLiveSkeleton(points) {
+        if (!liveSkeleton || !liveSkeletonContext || !video.videoWidth || !video.videoHeight) return;
+        const width = video.videoWidth;
+        const height = video.videoHeight;
+        if (liveSkeleton.width !== width || liveSkeleton.height !== height) {
+            liveSkeleton.width = width;
+            liveSkeleton.height = height;
+        }
+        const ctx = liveSkeletonContext;
+        ctx.clearRect(0, 0, width, height);
+        if (!points || points.length < 33) return;
+
+        const connections = [
+            [0,1],[1,2],[2,3],[3,7],[0,4],[4,5],[5,6],[6,8],[9,10],
+            [11,12],[11,13],[13,15],[15,17],[15,19],[15,21],[17,19],
+            [12,14],[14,16],[16,18],[16,20],[16,22],[18,20],
+            [11,23],[12,24],[23,24],[23,25],[25,27],[27,29],[29,31],[27,31],
+            [24,26],[26,28],[28,30],[30,32],[28,32]
+        ];
+        const visible = (i) => points[i] && Number(points[i][3]) >= 0.25;
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+        ctx.lineWidth = Math.max(3, width * 0.004);
+        ctx.strokeStyle = "rgba(255,255,255,0.95)";
+        for (const [a, b] of connections) {
+            if (!visible(a) || !visible(b)) continue;
+            ctx.beginPath();
+            ctx.moveTo(points[a][0] * width, points[a][1] * height);
+            ctx.lineTo(points[b][0] * width, points[b][1] * height);
+            ctx.stroke();
+        }
+        for (let i = 0; i < points.length; i++) {
+            if (!visible(i)) continue;
+            const x = points[i][0] * width;
+            const y = points[i][1] * height;
+            ctx.beginPath();
+            ctx.arc(x, y, Math.max(4, width * 0.005), 0, Math.PI * 2);
+            ctx.fillStyle = "#20e68a";
+            ctx.fill();
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = "#ffffff";
+            ctx.stroke();
+        }
+    }
+
+    async function sendLandmarksForScoring(points, currentSession) {
+        const now = performance.now();
+        if (landmarkPostInFlight || now - lastLandmarkPostAt < 180 ||
+            !isCameraRunning || currentSession !== sessionNumber) return;
+        lastLandmarkPostAt = now;
+        landmarkPostInFlight = true;
+        try {
+            const response = await fetch("/camera_landmarks", {
+                method: "POST",
+                credentials: "same-origin",
+                cache: "no-store",
+                headers: {
+                    "Content-Type": "application/json",
+                    "X-CSRFToken": getCsrfToken()
+                },
+                body: JSON.stringify({ landmarks: points })
+            });
+            if (!response.ok) {
+                const data = await response.json().catch(() => ({}));
+                throw new Error(data.message || "Workout scoring update failed.");
+            }
+            scoringFrames++;
+            scoringFps = Number((scoringFrames / Math.max(1, (performance.now() - scoringStartedAt) / 1000)).toFixed(1));
+        } catch (error) {
+            console.warn("[PostureAI] Local pose is live; workout scoring update delayed:", error.message);
+        } finally {
+            landmarkPostInFlight = false;
+        }
+    }
+
+    function startLocalPoseLoop(currentSession) {
+        const submitFrame = async () => {
+            if (!isCameraRunning || currentSession !== sessionNumber || !workerReady) return;
+            if (!workerBusy && video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
+                workerBusy = true;
+                try {
+                    const bitmap = await createImageBitmap(video);
+                    if (!isCameraRunning || currentSession !== sessionNumber || !poseWorker) {
+                        bitmap.close();
+                        workerBusy = false;
+                    } else {
+                        poseWorker.postMessage({ type: "frame", bitmap }, [bitmap]);
+                    }
+                } catch (error) {
+                    workerBusy = false;
+                    console.warn("[PostureAI] Could not transfer webcam frame to AI worker:", error);
+                }
+            }
+            if (!isCameraRunning || currentSession !== sessionNumber) return;
+            if (typeof video.requestVideoFrameCallback === "function") {
+                localFrameCallback = video.requestVideoFrameCallback(submitFrame);
+            } else {
+                requestAnimationFrame(submitFrame);
+            }
+        };
+        if (typeof video.requestVideoFrameCallback === "function") {
+            localFrameCallback = video.requestVideoFrameCallback(submitFrame);
+        } else {
+            requestAnimationFrame(submitFrame);
+        }
+    }
+
+    function initializeBrowserPose(currentSession) {
+        return new Promise((resolve, reject) => {
+            if (!window.Worker || !window.createImageBitmap || !liveSkeleton) {
+                reject(new Error("This browser does not support the local AI camera engine."));
+                return;
+            }
+            try {
+                poseWorker = new Worker("/static/js/pose-worker.js?v=browser-live-pose-1", { type: "module" });
+            } catch (error) {
+                reject(error);
+                return;
+            }
+            let settled = false;
+            const timeout = setTimeout(() => {
+                if (!settled) {
+                    settled = true;
+                    reject(new Error("Browser AI model took too long to load. Check your internet connection."));
+                }
+            }, 45000);
+            poseWorker.onmessage = (event) => {
+                const data = event.data || {};
+                if (data.type === "ready" && !settled) {
+                    settled = true;
+                    clearTimeout(timeout);
+                    workerReady = true;
+                    window.postureAIMediaPipeReady = true;
+                    window.postureAIPerformance = {
+                        mode: "browser-worker", delegate: data.delegate,
+                        cameraFps: 0, scoringFps: 0, successfulFrames: 0
+                    };
+                    resolve(data.delegate);
+                    return;
+                }
+                if (data.type === "fatal" && !settled) {
+                    settled = true;
+                    clearTimeout(timeout);
+                    reject(new Error(data.message || "Browser AI worker failed."));
+                    return;
+                }
+                if (data.type === "pose") {
+                    workerBusy = false;
+                    localFpsFrames++;
+                    const elapsed = Math.max(1, (performance.now() - localFpsStartedAt) / 1000);
+                    localAnalysisFps = Number((localFpsFrames / elapsed).toFixed(1));
+                    const points = data.landmarks || [];
+                    drawLiveSkeleton(points);
+                    if (points.length >= 33) {
+                        sendLandmarksForScoring(points, currentSession);
+                        setStatus("LIVE AI tracking • " + localAnalysisFps + " FPS • " + data.delegate, "live");
+                    } else {
+                        setStatus("Camera live • move into view for full-body tracking", "loading");
+                    }
+                    window.postureAIPerformance = {
+                        mode: "browser-worker", delegate: window.postureAIPerformance.delegate,
+                        cameraFps: localAnalysisFps, scoringFps,
+                        successfulFrames: localFpsFrames
+                    };
+                } else if (data.type === "frame-error") {
+                    workerBusy = false;
+                    console.warn("[PostureAI] Pose frame error:", data.message);
+                } else if (data.type === "ready-for-frame") {
+                    workerBusy = false;
+                }
+            };
+            poseWorker.onerror = (error) => {
+                if (!settled) {
+                    settled = true;
+                    clearTimeout(timeout);
+                    reject(new Error(error.message || "Browser AI worker could not start."));
+                } else {
+                    console.error("[PostureAI] Worker error:", error);
+                }
+            };
+            poseWorker.postMessage({ type: "init" });
+        });
+    }
+
     async function startCamera() {
         if (isCameraRunning) {
             return;
@@ -894,30 +1104,21 @@
             startButton.disabled = true;
             stopButton.disabled = false;
 
-            // Keep the raw webcam visible while the server loads MediaPipe.
-            // The AI overlay replaces it only after the first processed JPEG arrives.
-            setStatus("Webcam connected - loading MediaPipe Pose on Render...", "loading");
+            // Keep the physical webcam visible. Pose detection now runs locally
+            // in a dedicated worker, so the skeleton does not wait for Render.
+            setStatus("Webcam connected - loading on-device AI model...", "loading");
             startCameraHealthMonitor(currentSession);
 
             try {
-                const mediaPipeReady = await initializeMediaPipe(currentSession);
-
-                if (!mediaPipeReady || !isCameraRunning ||
-                    currentSession !== sessionNumber) {
-                    return;
-                }
-
-                setStatus("MediaPipe ready - AI posture tracking started.", "live");
-                scheduleNextFrame(currentSession);
-            } catch (mediaPipeError) {
+                const delegate = await initializeBrowserPose(currentSession);
+                if (!isCameraRunning || currentSession !== sessionNumber) return;
+                setStatus("On-device MediaPipe ready (" + delegate + ") - starting live tracking.", "live");
+                startLocalPoseLoop(currentSession);
+            } catch (localError) {
                 window.postureAIMediaPipeReady = false;
-                console.error("[PostureAI Camera] MediaPipe initialization failed:", mediaPipeError);
+                console.error("[PostureAI Camera] Local AI initialization failed:", localError);
                 if (isCameraRunning && currentSession === sessionNumber) {
-                    setStatus(
-                        "Webcam preview is live, but MediaPipe could not load: " +
-                        (mediaPipeError.message || "server initialization failed"),
-                        "error"
-                    );
+                    setStatus("Live camera is on, but local AI could not load: " + localError.message, "error");
                 }
             }
 
