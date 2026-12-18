@@ -65,11 +65,13 @@ class BicepCurlAnalyzer:
         up_threshold = self.thresholds['elbow_angle_up']
         down_threshold = self.thresholds['elbow_angle_down']
 
+        # A curl is complete only after the arm flexes and returns to the
+        # lowered position. Reaching the top alone must not add a rep.
         if elbow_angle < up_threshold:
-            if self.stage == 'down':
-                self.rep_count += 1
             self.stage = 'up'
         elif elbow_angle > down_threshold:
+            if self.stage == 'up':
+                self.rep_count += 1
             self.stage = 'down'
 
     def reset(self):
