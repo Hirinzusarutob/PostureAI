@@ -87,22 +87,17 @@ class PoseDetector:
         else:
             self.consecutive_pose_misses += 1
 
-            # A recovery inference every third miss balances robustness and CPU.
-            if self.consecutive_pose_misses % 3 == 0:
+            # Recovery inference every second miss. Try multiple genuine
+            # image views, but never manufacture landmarks.
+            if self.consecutive_pose_misses % 2 == 0:
                 try:
                     height, width = frame.shape[:2]
+                    margin_x = int(width * 0.04)
+                    margin_y = int(height * 0.04)
+                    x1, y1 = margin_x, margin_y
+                    x2, y2 = width - margin_x, height - margin_y
 
-                    # Focused recovery: run a second inference on a gently
-                    # cropped central region. This makes a person who appears
-                    # small in the wide webcam view occupy more of the model
-                    # input. The primary full-frame pass above is always kept.
-                    margin_x = int(width * 0.075)
-                    margin_y = int(height * 0.075)
-                    crop_x1 = margin_x
-                    crop_y1 = margin_y
-                    crop_x2 = width - margin_x
-                    crop_y2 = height - margin_y
-                    focused = frame[crop_y1:crop_y2, crop_x1:crop_x2]
+                    focused = frame[y1:y2, x1:x2]
                     focused = cv2.resize(
                         focused, (width, height), interpolation=cv2.INTER_CUBIC
                     )
@@ -114,20 +109,32 @@ class PoseDetector:
                         cv2.merge((clahe.apply(y_channel), cr_channel, cb_channel)),
                         cv2.COLOR_YCrCb2BGR
                     )
+
+                    # View A: enlarged, contrast-enhanced image.
                     recovery_rgb = cv2.cvtColor(enhanced, cv2.COLOR_BGR2RGB)
                     recovery_rgb.flags.writeable = False
                     recovery_results = self.pose.process(recovery_rgb)
 
+                    # View B: mirrored image can help with unusual camera
+                    # orientation. If detected, flip normalized x back.
+                    if not getattr(recovery_results, "pose_landmarks", None):
+                        mirrored = cv2.flip(enhanced, 1)
+                        mirrored_rgb = cv2.cvtColor(mirrored, cv2.COLOR_BGR2RGB)
+                        mirrored_rgb.flags.writeable = False
+                        recovery_results = self.pose.process(mirrored_rgb)
+                        if getattr(recovery_results, "pose_landmarks", None):
+                            for lm in recovery_results.pose_landmarks.landmark:
+                                lm.x = 1.0 - lm.x
+
                     if getattr(recovery_results, "pose_landmarks", None):
-                        # Convert crop-relative normalized coordinates back
-                        # into the original full-frame coordinate system.
+                        # Map focused-view coordinates into the original image.
                         for lm in recovery_results.pose_landmarks.landmark:
-                            lm.x = (crop_x1 + lm.x * (crop_x2 - crop_x1)) / width
-                            lm.y = (crop_y1 + lm.y * (crop_y2 - crop_y1)) / height
+                            lm.x = (x1 + lm.x * (x2 - x1)) / width
+                            lm.y = (y1 + lm.y * (y2 - y1)) / height
                         self.results = recovery_results
                         self.consecutive_pose_misses = 0
                 except (cv2.error, ValueError):
-                    # Never fabricate landmarks if recovery cannot run.
+                    # Preserve the primary result if any recovery step fails.
                     pass
 
         if getattr(self.results, "pose_landmarks", None):
