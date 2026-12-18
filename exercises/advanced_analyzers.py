@@ -476,7 +476,6 @@ class FrontRaiseAnalyzer(BaseAdvancedAnalyzer):
     def analyze(self, landmarks):
         self.feedback = []
 
-        left = self.joint_angle(23, 11, 13) if False else None
         left = self.joint_angle(landmarks, 23, 11, 13)
         right = self.joint_angle(landmarks, 24, 12, 14)
         arm_angle = self.average_available([left, right])
