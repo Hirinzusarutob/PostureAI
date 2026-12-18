@@ -37,7 +37,7 @@
     let lastErrorMessage = "";
 
     const FRAME_INTERVAL = 700;
-    const FRAME_REQUEST_TIMEOUT = 20000;
+    const FRAME_REQUEST_TIMEOUT = 25000;
     let MAX_FRAME_WIDTH = 960;
     const MIN_FRAME_WIDTH = 320;
     const MAX_RETRY_DELAY = 8000;
