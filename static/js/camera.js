@@ -43,6 +43,14 @@
     let localFrameTransferFailures = 0;
     let localPoseEnabled = false;
     let localPoseAnimationFrame = null;
+    // Render the skeleton on every display frame, independently of slower AI detections.
+    let poseRenderAnimationFrame = null;
+    let targetPoseLandmarks = null;
+    let renderedPoseLandmarks = null;
+    let lastPoseTargetAt = 0;
+    let lastPoseRenderAt = 0;
+    const POSE_SMOOTHING_TIME_MS = 55;
+    const POSE_LOSS_GRACE_MS = 220;
     let lastLocalVideoTime = -1;
     let lastLocalInferenceAt = 0;
     // Keep the webcam preview rendering independently while limiting expensive pose inference to ~15 FPS.
@@ -703,6 +711,14 @@
             cancelAnimationFrame(localPoseAnimationFrame);
             localPoseAnimationFrame = null;
         }
+        if (poseRenderAnimationFrame !== null) {
+            cancelAnimationFrame(poseRenderAnimationFrame);
+            poseRenderAnimationFrame = null;
+        }
+        targetPoseLandmarks = null;
+        renderedPoseLandmarks = null;
+        lastPoseTargetAt = 0;
+        lastPoseRenderAt = 0;
         if (localPoseWorker) {
             try { localPoseWorker.terminate(); } catch (ignored) {}
             localPoseWorker = null;
@@ -904,8 +920,32 @@
         }
     }
 
+    // AI detections arrive around 15 times per second. Keep those raw points for
+    // exercise scoring, but animate the visual skeleton at the screen refresh rate.
     function drawLocalPose(landmarks) {
-        if (!poseCanvas || !poseContext) return;
+        targetPoseLandmarks = Array.isArray(landmarks)
+            ? landmarks.map(function (point) {
+                return point ? {
+                    x: point.x,
+                    y: point.y,
+                    z: point.z || 0,
+                    visibility: point.visibility == null ? 1 : point.visibility
+                } : null;
+            })
+            : null;
+        lastPoseTargetAt = performance.now();
+
+        if (poseRenderAnimationFrame === null) {
+            lastPoseRenderAt = lastPoseTargetAt;
+            poseRenderAnimationFrame = requestAnimationFrame(renderSmoothedPose);
+        }
+    }
+
+    function renderSmoothedPose(frameTime) {
+        poseRenderAnimationFrame = null;
+        if (!poseCanvas || !poseContext || !isCameraRunning || !localPoseEnabled) {
+            return;
+        }
 
         const sourceWidth = video.videoWidth || 640;
         const sourceHeight = video.videoHeight || 480;
@@ -917,43 +957,73 @@
             poseCanvas.height = height;
         }
 
-        poseCanvas.hidden = false;
+        const elapsed = Math.min(50, Math.max(0, frameTime - lastPoseRenderAt));
+        lastPoseRenderAt = frameTime;
+        const blend = 1 - Math.exp(-elapsed / POSE_SMOOTHING_TIME_MS);
+
+        if (targetPoseLandmarks) {
+            if (!renderedPoseLandmarks ||
+                renderedPoseLandmarks.length !== targetPoseLandmarks.length) {
+                renderedPoseLandmarks = targetPoseLandmarks.map(function (point) {
+                    return point ? { ...point } : null;
+                });
+            } else {
+                renderedPoseLandmarks = targetPoseLandmarks.map(function (target, index) {
+                    const current = renderedPoseLandmarks[index];
+                    if (!target) return current;
+                    if (!current) return { ...target };
+                    return {
+                        x: current.x + (target.x - current.x) * blend,
+                        y: current.y + (target.y - current.y) * blend,
+                        z: current.z + (target.z - current.z) * blend,
+                        visibility: current.visibility +
+                            (target.visibility - current.visibility) * blend
+                    };
+                });
+            }
+        } else if (frameTime - lastPoseTargetAt > POSE_LOSS_GRACE_MS) {
+            renderedPoseLandmarks = null;
+        }
+
         const ctx = poseContext;
         ctx.clearRect(0, 0, width, height);
-        if (!landmarks) return;
+        const landmarks = renderedPoseLandmarks;
+        if (landmarks) {
+            ctx.lineCap = "round";
+            ctx.lineJoin = "round";
+            ctx.lineWidth = Math.max(3, width / 220);
+            ctx.strokeStyle = "rgba(255,255,255,0.96)";
 
-        ctx.lineCap = "round";
-        ctx.lineJoin = "round";
-        ctx.lineWidth = Math.max(3, width / 220);
-        ctx.strokeStyle = "rgba(255,255,255,0.96)";
+            POSE_CONNECTIONS.forEach(function (pair) {
+                const a = landmarks[pair[0]];
+                const b = landmarks[pair[1]];
+                if (!a || !b) return;
+                if ((a.visibility ?? 1) < 0.20 || (b.visibility ?? 1) < 0.20) return;
+                ctx.beginPath();
+                ctx.moveTo(a.x * width, a.y * height);
+                ctx.lineTo(b.x * width, b.y * height);
+                ctx.stroke();
+            });
 
-        POSE_CONNECTIONS.forEach(function (pair) {
-            const a = landmarks[pair[0]];
-            const b = landmarks[pair[1]];
-            if (!a || !b) return;
-            if ((a.visibility ?? 1) < 0.20 || (b.visibility ?? 1) < 0.20) return;
-            ctx.beginPath();
-            ctx.moveTo(a.x * width, a.y * height);
-            ctx.lineTo(b.x * width, b.y * height);
-            ctx.stroke();
-        });
+            landmarks.forEach(function (point) {
+                if (!point || (point.visibility ?? 1) < 0.20) return;
+                ctx.beginPath();
+                ctx.arc(
+                    point.x * width,
+                    point.y * height,
+                    Math.max(4, width / 150),
+                    0,
+                    Math.PI * 2
+                );
+                ctx.fillStyle = "#18e68a";
+                ctx.fill();
+                ctx.lineWidth = 2;
+                ctx.strokeStyle = "#ffffff";
+                ctx.stroke();
+            });
+        }
 
-        landmarks.forEach(function (point) {
-            if (!point || (point.visibility ?? 1) < 0.20) return;
-            ctx.beginPath();
-            ctx.arc(
-                point.x * width,
-                point.y * height,
-                Math.max(4, width / 150),
-                0,
-                Math.PI * 2
-            );
-            ctx.fillStyle = "#18e68a";
-            ctx.fill();
-            ctx.lineWidth = 2;
-            ctx.strokeStyle = "#ffffff";
-            ctx.stroke();
-        });
+        poseRenderAnimationFrame = requestAnimationFrame(renderSmoothedPose);
     }
 
     async function sendLocalLandmarks(landmarks, currentSession) {
