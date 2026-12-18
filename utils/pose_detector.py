@@ -106,7 +106,7 @@ class PoseDetector:
             landmark_color: Color for landmark points
             connection_color: Color for connection lines
         """
-        if not self.results or not self.results.pose_landmarks:
+        if not self.results:
             return frame
 
         # Draw the pose directly with OpenCV instead of relying on
@@ -114,7 +114,8 @@ class PoseDetector:
         # hide many otherwise useful joints, especially on low-light
         # webcams and compressed frames.
         h, w = frame.shape[:2]
-        landmarks = self.results.pose_landmarks.landmark
+        pose_landmarks = getattr(self.results, "pose_landmarks", None)
+        landmarks = pose_landmarks.landmark if pose_landmarks else []
         visibility_threshold = 0.15
         points = {}
 
