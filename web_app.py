@@ -344,7 +344,7 @@ def register():
 
 @app.route("/logout", methods=["POST"])
 def logout():
-    global active_workout, camera_owner_id, camera_last_seen
+    global camera_owner_id, camera_last_seen
 
     user = getattr(g, "current_user", None)
 
@@ -762,7 +762,7 @@ def camera_frame():
     The browser owns the physical camera. Flask only receives image
     frames and performs MediaPipe posture analysis.
     """
-    global latest_analysis, camera_last_seen
+    global latest_analysis
 
     user_id = g.current_user["id"]
 
