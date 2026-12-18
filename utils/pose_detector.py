@@ -121,9 +121,12 @@ class PoseDetector:
 
         for index, landmark in enumerate(landmarks):
             visibility = float(getattr(landmark, "visibility", 1.0))
-            presence = float(getattr(landmark, "presence", 1.0))
 
-            if visibility < visibility_threshold or presence < 0.10:
+            # MediaPipe Pose may leave the optional presence field at its
+            # protobuf default (0.0). Filtering on that value can hide every
+            # joint even when the pose and visibility scores are valid.
+            # Use visibility as the sole confidence gate for rendering.
+            if visibility < visibility_threshold:
                 continue
 
             x = int(round(landmark.x * w))
