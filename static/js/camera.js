@@ -55,7 +55,14 @@
     let lastLocalVideoTime = -1;
     let lastLocalInferenceAt = 0;
     // Keep the webcam preview rendering independently while limiting expensive pose inference to ~15 FPS.
-    const LOCAL_INFERENCE_INTERVAL_MS = 33;
+    let LOCAL_INFERENCE_INTERVAL_MS = 33;
+    let LOCAL_FRAME_WIDTH = 480;
+    let LOCAL_FRAME_HEIGHT = 360;
+    let performanceFastSamples = 0;
+    let performanceSlowSamples = 0;
+    let lastInferenceCompletedAt = 0;
+    let measuredAiFps = 0;
+    let lastPerformanceLogAt = 0;
     let lastLandmarkUploadAt = 0;
     let lastNoPoseUploadAt = 0;
     let lastTaskTimestamp = 0;
@@ -634,7 +641,7 @@
                     facingMode: { ideal: "user" },
                     width: { ideal: 640 },
                     height: { ideal: 480 },
-                    frameRate: { ideal: 30, max: 30 }
+                    frameRate: { ideal: 60, max: 60 }
                 }
             });
 
@@ -739,6 +746,61 @@
         [27,31],[24,26],[26,28],[28,30],[30,32],[28,32]
     ];
 
+    function updateAdaptivePosePerformance(inferenceMs) {
+        if (!Number.isFinite(inferenceMs) || inferenceMs <= 0) return;
+
+        const completedAt = performance.now();
+        if (lastInferenceCompletedAt > 0) {
+            const gap = completedAt - lastInferenceCompletedAt;
+            if (gap > 0 && gap < 2000) measuredAiFps = 1000 / gap;
+        }
+        lastInferenceCompletedAt = completedAt;
+
+        if (inferenceMs <= 17) {
+            performanceFastSamples++;
+            performanceSlowSamples = 0;
+        } else if (inferenceMs >= 34) {
+            performanceSlowSamples++;
+            performanceFastSamples = 0;
+        } else {
+            performanceFastSamples = 0;
+            performanceSlowSamples = 0;
+        }
+
+        // Promote only after sustained fast inference; reduce load quickly when frames become expensive.
+        if (performanceFastSamples >= 12) {
+            LOCAL_INFERENCE_INTERVAL_MS = 16;
+            LOCAL_FRAME_WIDTH = 640;
+            LOCAL_FRAME_HEIGHT = 480;
+            performanceFastSamples = 0;
+        } else if (performanceSlowSamples >= 5) {
+            LOCAL_INFERENCE_INTERVAL_MS = inferenceMs >= 48 ? 66 : 42;
+            LOCAL_FRAME_WIDTH = inferenceMs >= 48 ? 320 : 384;
+            LOCAL_FRAME_HEIGHT = inferenceMs >= 48 ? 240 : 288;
+            performanceSlowSamples = 0;
+        } else if (LOCAL_INFERENCE_INTERVAL_MS !== 33 && inferenceMs < 29) {
+            LOCAL_INFERENCE_INTERVAL_MS = 33;
+            LOCAL_FRAME_WIDTH = 480;
+            LOCAL_FRAME_HEIGHT = 360;
+        }
+
+        window.postureAIPerformance = {
+            inferenceMs: Math.round(inferenceMs * 10) / 10,
+            aiFps: Math.round(measuredAiFps * 10) / 10,
+            targetAiFps: Math.round(1000 / LOCAL_INFERENCE_INTERVAL_MS),
+            inferenceWidth: LOCAL_FRAME_WIDTH,
+            inferenceHeight: LOCAL_FRAME_HEIGHT,
+            camera: mediaStream && mediaStream.getVideoTracks()[0]
+                ? mediaStream.getVideoTracks()[0].getSettings()
+                : null
+        };
+
+        if (completedAt - lastPerformanceLogAt > 5000) {
+            lastPerformanceLogAt = completedAt;
+            console.info("[PostureAI Performance]", window.postureAIPerformance);
+        }
+    }
+
     function stopLocalPoseLoop() {
         if (localPoseAnimationFrame !== null) {
             cancelAnimationFrame(localPoseAnimationFrame);
@@ -780,7 +842,7 @@
         }
 
         setStatus("Starting background AI pose engine...", "loading");
-        const workerURL = new URL("/static/js/pose-worker.js?v=worker-pose-2", window.location.origin);
+        const workerURL = new URL("/static/js/pose-worker.js?v=adaptive-max-3", window.location.origin);
         const worker = new Worker(workerURL, { type: "classic", name: "PostureAI-PoseWorker" });
         localPoseWorker = worker;
 
@@ -806,6 +868,7 @@
                 if (message.type === "result") {
                     localPoseWorkerBusy = false;
                     if (!isCameraRunning || currentSession !== sessionNumber) return;
+                    updateAdaptivePosePerformance(message.inferenceMs);
                     const landmarks = message.landmarks || null;
                     drawLocalPose(landmarks);
                     sendLocalLandmarks(landmarks, currentSession);
@@ -1135,8 +1198,8 @@
                 // Transfer a small camera snapshot; MediaPipe inference runs away from the UI thread.
                 localPoseWorkerBusy = true;
                 createImageBitmap(video, {
-                    resizeWidth: 480,
-                    resizeHeight: 360,
+                    resizeWidth: LOCAL_FRAME_WIDTH,
+                    resizeHeight: LOCAL_FRAME_HEIGHT,
                     resizeQuality: "low"
                 }).then(function (bitmap) {
                     if (!isCameraRunning || currentSession !== sessionNumber ||
@@ -1169,7 +1232,9 @@
                 try {
                     const timestamp = Math.max(performance.now(), lastTaskTimestamp + 1);
                     lastTaskTimestamp = timestamp;
+                    const inferenceStartedAt = performance.now();
                     const results = localPoseLandmarker.detectForVideo(video, timestamp);
+                    updateAdaptivePosePerformance(performance.now() - inferenceStartedAt);
                     const landmarks = results.poseLandmarks && results.poseLandmarks.length
                         ? results.poseLandmarks[0]
                         : null;
@@ -1267,7 +1332,7 @@
                         facingMode: { ideal: "user" },
                         width: { ideal: 640 },
                         height: { ideal: 480 },
-                        frameRate: { ideal: 30, max: 30 }
+                        frameRate: { ideal: 60, max: 60 }
                     }
                 },
                 {
@@ -1326,6 +1391,17 @@
             lastErrorMessage = "";
 
             const currentSession = ++sessionNumber;
+
+            const activeTrack = mediaStream && mediaStream.getVideoTracks()[0];
+            if (activeTrack) {
+                const settings = activeTrack.getSettings();
+                console.info("[PostureAI Camera] Active webcam settings:", settings);
+                window.postureAIPerformance = {
+                    camera: settings,
+                    requestedCameraFps: 60,
+                    targetAiFps: Math.round(1000 / LOCAL_INFERENCE_INTERVAL_MS)
+                };
+            }
 
             // Detect when the browser or device disconnects the camera.
             if (mediaStream) {
