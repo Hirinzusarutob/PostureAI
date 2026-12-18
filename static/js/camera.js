@@ -431,6 +431,7 @@
             const analysisState = response.headers.get("X-PostureAI-Analysis");
             const poseState = response.headers.get("X-PostureAI-Pose");
             const jointCount = response.headers.get("X-PostureAI-Joints");
+            const framingState = response.headers.get("X-PostureAI-Framing") || "unknown";
             const resultBlob = await response.blob();
 
             if (
@@ -465,11 +466,19 @@
             } else if (poseState === "detected") {
                 retryDelay = FRAME_INTERVAL;
                 const detectedCount = Number.parseInt(jointCount || "0", 10);
+                const framingMessages = {
+                    "side-cut": " Move slightly back or reposition so both sides of your body fit.",
+                    "top-cut": " Move the camera farther back or lower it to include your head.",
+                    "feet-cut": " Move farther back so both feet are visible.",
+                    "too-close": " Move farther from the camera for full-body tracking."
+                };
+                const framingAdvice = framingMessages[framingState] || "";
                 setStatus(
-                    Number.isFinite(detectedCount) && detectedCount > 0
+                    (Number.isFinite(detectedCount) && detectedCount > 0
                         ? "AI tracking active - " + detectedCount + "/33 body joints drawn."
-                        : "AI tracking active - body detected; rendering joints...",
-                    "live"
+                        : "AI tracking active - body detected; rendering joints...") +
+                    framingAdvice + lightingAdvice,
+                    framingState === "good" ? "live" : "loading"
                 );
             } else {
                 retryDelay = FRAME_INTERVAL;
