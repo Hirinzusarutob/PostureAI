@@ -79,6 +79,15 @@ app = Flask(
     static_folder=STATIC_DIR
 )
 
+@app.route("/healthz")
+def health_check():
+    """Lightweight liveness endpoint; does not expose secrets or database data."""
+    return jsonify({
+        "status": "ok",
+        "service": "postureai"
+    }), 200
+
+
 @app.route("/license")
 def license_page():
     license_path = Path(__file__).resolve().parent / "LICENSE"
@@ -105,30 +114,29 @@ def service_worker():
 # POSTUREAI SECURITY CONFIGURATION
 # ============================================================
 
-# Use the permanent environment secret on Render.
-# Fall back to the persistent local secret file for development.
+# Production must use an explicitly configured, stable secret. Generating a
+# new key on an ephemeral host would invalidate sessions after restarts and
+# can silently break CSRF/session behavior across instances.
 SECRET_KEY_PATH = Path(__file__).resolve().parent / ".postureai_secret"
-
 production_secret = os.environ.get("SECRET_KEY", "").strip()
 
 if production_secret:
     app.config["SECRET_KEY"] = production_secret
+elif os.environ.get("RENDER"):
+    raise RuntimeError(
+        "SECRET_KEY must be configured in the Render environment."
+    )
 else:
     if not SECRET_KEY_PATH.exists():
         SECRET_KEY_PATH.write_text(
             secrets.token_hex(32),
             encoding="utf-8"
         )
-
-    local_secret = SECRET_KEY_PATH.read_text(
-        encoding="utf-8"
-    ).strip()
-
+    local_secret = SECRET_KEY_PATH.read_text(encoding="utf-8").strip()
     if not local_secret:
         raise RuntimeError(
             "PostureAI secret key is empty. Check .postureai_secret."
         )
-
     app.config["SECRET_KEY"] = local_secret
 
 app.config.update(
