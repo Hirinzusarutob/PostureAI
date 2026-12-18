@@ -63,3 +63,30 @@ def test_all_advanced_analyzers_handle_missing_landmarks_consistently():
 
         if exercise_name == "plank":
             assert "hold_seconds" in result
+
+
+
+@pytest.mark.parametrize("brightness", [0, 32, 96, 160, 224, 255])
+def test_pose_detector_handles_varied_lighting_without_frame_corruption(brightness):
+    detector = PoseDetector(static_image_mode=True, model_complexity=0)
+    try:
+        frame = np.full((360, 480, 3), brightness, dtype=np.uint8)
+        processed, results = detector.detect_pose(frame)
+        assert processed.shape == frame.shape
+        assert processed.dtype == np.uint8
+        assert results is not None
+        rendered = detector.draw_landmarks(processed)
+        assert rendered.shape == frame.shape
+    finally:
+        detector.release()
+
+
+def test_pose_detector_handles_nonstandard_camera_aspect_ratio():
+    detector = PoseDetector(static_image_mode=True, model_complexity=0)
+    try:
+        frame = np.zeros((240, 640, 3), dtype=np.uint8)
+        processed, results = detector.detect_pose(frame)
+        assert processed.shape == (240, 640, 3)
+        assert results is not None
+    finally:
+        detector.release()
