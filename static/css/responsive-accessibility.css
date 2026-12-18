@@ -1,0 +1,35 @@
+/* PostureAI responsive and accessibility refinements.
+   Additive overrides: preserve existing page layouts on desktop. */
+:root { color-scheme: light; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body { min-width: 320px; }
+img, video, canvas, svg { max-width: 100%; }
+button, input, select, textarea { font: inherit; }
+button, a { -webkit-tap-highlight-color: transparent; }
+:focus-visible { outline: 3px solid #2563eb !important; outline-offset: 3px; }
+table { max-width: 100%; }
+.table-wrap, .history-panel, .admin-table-wrap { max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+input, select, textarea { max-width: 100%; }
+@media (max-width: 900px) {
+  .navbar { padding-left: 4vw !important; padding-right: 4vw !important; }
+  .exercise-layout { grid-template-columns: minmax(0, 1fr) !important; }
+  .video-panel, .analysis-panel, .video-wrapper { min-width: 0; }
+  .admin-wrap, .history-container { width: 100%; }
+}
+@media (max-width: 640px) {
+  .navbar { gap: 10px; flex-wrap: wrap; }
+  .nav-links { width: 100%; gap: 8px; flex-wrap: wrap; justify-content: flex-start; }
+  .nav-link { min-height: 40px; display: inline-flex; align-items: center; }
+  .exercise-layout { padding: 12px !important; gap: 14px !important; }
+  .video-wrapper { aspect-ratio: 4 / 3; }
+  .video-wrapper video, .video-wrapper img, #cameraVideo, #cameraOverlay { width: 100%; height: 100%; object-fit: contain; }
+  .metrics, .history-stats { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+  .metric, .history-stat, .panel, .history-panel { padding: 14px; }
+  .admin-wrap, .history-container { padding: 12px !important; }
+  .chatbot-panel { width: min(94vw, 390px) !important; right: 3vw !important; bottom: 12px !important; max-height: 82dvh; }
+  .chatbot-messages { max-height: 48dvh; }
+  .form-card, .auth-card, .profile-card { width: 100%; max-width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}
