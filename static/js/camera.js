@@ -387,6 +387,7 @@
                 );
             }
 
+            const analysisState = response.headers.get("X-PostureAI-Analysis");
             const resultBlob = await response.blob();
 
             if (
@@ -409,7 +410,13 @@
             }
 
             retryDelay = FRAME_INTERVAL;
-            setStatus("Camera active - AI posture analysis running", "live");
+            if (analysisState === "temporarily-unavailable") {
+                setStatus("Webcam active - AI is recovering; retrying posture analysis...", "loading");
+                retryDelay = Math.min(MAX_RETRY_DELAY, Math.max(FRAME_INTERVAL, retryDelay * 2));
+            } else {
+                retryDelay = FRAME_INTERVAL;
+                setStatus("Camera active - AI posture analysis running", "live");
+            }
             lastErrorMessage = "";
 
         } catch (error) {
