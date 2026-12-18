@@ -41,6 +41,14 @@ jobs:
       - name: Regression tests
         run: xvfb-run python -m pytest
 
+      - name: JavaScript syntax checks
+        run: |
+          node --version
+          find static/js -type f -name "*.js" -print0 | xargs -0 -r -n1 node --check
+
+      - name: Python compile checks
+        run: python -m compileall -q . -x "(venv|__pycache__|.git|android-app)"
+
       # ── Lint ─────────────────────────────────────────────────────────────
       - name: Lint with flake8
         run: |
