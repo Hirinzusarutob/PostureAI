@@ -10,7 +10,7 @@
 [![Flask](https://img.shields.io/badge/Flask-3.0-green?logo=flask)](https://flask.palletsprojects.com)
 [![MediaPipe](https://img.shields.io/badge/MediaPipe-Pose-orange?logo=google)](https://mediapipe.dev)
 [![CI](https://github.com/Hirinzusarutob/PostureAI/actions/workflows/ci.yml/badge.svg)](https://github.com/Hirinzusarutob/PostureAI/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![License: GPL-3.0-only](https://img.shields.io/badge/License-GPL--3.0--only-blue.svg)](LICENSE)
 
 ---
 
@@ -275,7 +275,15 @@ python main_app.py
 
 ## 📄 License
 
-This project is licensed under the MIT License — see the [LICENSE](LICENSE) file for details.
+Copyright (C) 2026 PostureAI
+
+Modified: 17 December 2026.
+
+This project is licensed under the GNU General Public License, version 3 only (GPL-3.0-only). See [LICENSE](LICENSE) for the complete license text.
+
+This software is provided WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See Section 15 of the GNU GPL.
+
+Third-party components retain their respective licenses and notices.
 
 ---
 
@@ -298,3 +306,4 @@ This project is licensed under the MIT License — see the [LICENSE](LICENSE) fi
 Visit the deployed PostureAI website:
 
 https://postureai-1-bygd.onrender.com
+
