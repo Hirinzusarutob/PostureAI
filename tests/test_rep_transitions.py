@@ -10,37 +10,38 @@ from exercises.shoulder_press_analyzer import ShoulderPressAnalyzer
 
 
 @pytest.mark.parametrize(
-    ("analyzer_class", "active_angle", "return_angle", "expected"),
+    ("analyzer_class", "angles", "expected"),
     [
-        (SquatAnalyzer, 90, 170, 1),
-        (PushupAnalyzer, 80, 170, 1),
-        (BicepCurlAnalyzer, 30, 170, 1),
-        (LungeAnalyzer, 100, 160, 1),
-        (ShoulderPressAnalyzer, 80, 175, 1),
+        (SquatAnalyzer, [90, 120, 170], 1),
+        (PushupAnalyzer, [80, 170], 1),
+        (BicepCurlAnalyzer, [30], 1),
+        (LungeAnalyzer, [100, 160], 1),
+        (ShoulderPressAnalyzer, [80, 175], 1),
     ],
 )
 def test_original_analyzers_count_one_complete_rep_transition(
-    analyzer_class, active_angle, return_angle, expected
+    analyzer_class, angles, expected
 ):
     analyzer = analyzer_class()
-    analyzer._count_reps(active_angle)
-    analyzer._count_reps(return_angle)
+    for angle in angles:
+        analyzer._count_reps(angle)
     assert analyzer.rep_count == expected
 
 
 @pytest.mark.parametrize(
-    ("analyzer_class", "active_angle", "return_angle"),
+    ("analyzer_class", "active_angles"),
     [
-        (SquatAnalyzer, 90, 170),
-        (PushupAnalyzer, 80, 170),
-        (BicepCurlAnalyzer, 30, 170),
-        (LungeAnalyzer, 100, 160),
-        (ShoulderPressAnalyzer, 80, 175),
+        (SquatAnalyzer, [90, 120]),
+        (PushupAnalyzer, [80]),
+        (BicepCurlAnalyzer, []),
+        (LungeAnalyzer, [100]),
+        (ShoulderPressAnalyzer, [80]),
     ],
 )
-def test_original_analyzers_do_not_count_without_return_to_start(
-    analyzer_class, active_angle, return_angle
+def test_original_analyzers_do_not_count_an_incomplete_rep(
+    analyzer_class, active_angles
 ):
     analyzer = analyzer_class()
-    analyzer._count_reps(active_angle)
+    for angle in active_angles:
+        analyzer._count_reps(angle)
     assert analyzer.rep_count == 0
