@@ -40,6 +40,7 @@
     let localPoseWorkerReady = false;
     let localPoseWorkerBusy = false;
     let localPoseWorkerFailed = false;
+    let localFrameTransferFailures = 0;
     let localPoseEnabled = false;
     let localPoseAnimationFrame = null;
     let lastLocalVideoTime = -1;
@@ -709,6 +710,7 @@
         localPoseWorkerReady = false;
         localPoseWorkerBusy = false;
         localPoseWorkerFailed = false;
+        localFrameTransferFailures = 0;
         if (localPoseLandmarker) {
             try { localPoseLandmarker.close(); } catch (ignored) {}
             localPoseLandmarker = null;
@@ -804,8 +806,16 @@
                     reject(error);
                 } else if (!localPoseWorkerFailed) {
                     localPoseWorkerFailed = true;
+                    localPoseWorkerBusy = false;
                     console.error("[PostureAI] Pose worker crashed:", error);
-                    setStatus("Background AI stopped - please restart the camera.", "error");
+                    setStatus("Background AI stopped - switching to compatibility mode...", "loading");
+                    stopLocalPoseLoop();
+                    initializeMediaPipe(currentSession).then(function (ready) {
+                        if (ready && isCameraRunning && currentSession === sessionNumber) scheduleNextFrame(currentSession);
+                    }).catch(function (fallbackError) {
+                        console.error("[PostureAI] Camera compatibility fallback failed:", fallbackError);
+                        setStatus("Webcam is live, but AI processing needs a page refresh.", "error");
+                    });
                 }
             };
         });
@@ -1024,10 +1034,22 @@
                     }
                     const timestamp = Math.max(performance.now(), lastTaskTimestamp + 1);
                     lastTaskTimestamp = timestamp;
+                    localFrameTransferFailures = 0;
                     localPoseWorker.postMessage({ type: "frame", bitmap: bitmap, timestamp: timestamp }, [bitmap]);
                 }).catch(function (error) {
                     localPoseWorkerBusy = false;
+                    localFrameTransferFailures++;
                     console.warn("[PostureAI] Could not transfer camera frame to AI worker:", error);
+                    if (localFrameTransferFailures >= 3 && isCameraRunning && currentSession === sessionNumber) {
+                        setStatus("Switching camera analysis to compatibility mode...", "loading");
+                        stopLocalPoseLoop();
+                        initializeMediaPipe(currentSession).then(function (ready) {
+                            if (ready && isCameraRunning && currentSession === sessionNumber) scheduleNextFrame(currentSession);
+                        }).catch(function (fallbackError) {
+                            console.error("[PostureAI] Camera compatibility fallback failed:", fallbackError);
+                            setStatus("Webcam is live, but AI processing needs a page refresh.", "error");
+                        });
+                    }
                 });
             } else if (localPoseLandmarker) {
                 // Compatibility path for browsers without a working module worker.
