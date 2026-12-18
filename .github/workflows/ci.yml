@@ -35,6 +35,9 @@ jobs:
           pip install -r requirements-dev.txt
           pip install flake8
 
+      - name: Install virtual display
+        run: sudo apt-get install -y xvfb libgl1
+
       - name: Regression tests
         run: xvfb-run python -m pytest
 
@@ -51,9 +54,6 @@ jobs:
 
       # ── Headless import smoke tests ───────────────────────────────────────
       # MediaPipe and OpenCV need a virtual display on headless Linux runners.
-      - name: Install virtual display
-        run: sudo apt-get install -y xvfb libgl1
-
       - name: Smoke — imports
         run: |
           xvfb-run python - <<'EOF'
