@@ -9,6 +9,7 @@
     "use strict";
 
     const video = document.getElementById("cameraVideo");
+    const previewVideo = document.getElementById("cameraPreviewVideo");
     const overlay = document.getElementById("cameraOverlay");
     const poseCanvas = document.getElementById("cameraPoseCanvas");
     const poseContext = poseCanvas ? poseCanvas.getContext("2d", { alpha: true, desynchronized: true }) : null;
@@ -19,7 +20,7 @@
     const statusPanel = document.getElementById("cameraStatus");
     const footerInfo = document.getElementById("cameraFooterInfo");
 
-    if (!video || !overlay || !startButton || !stopButton) {
+    if (!video || !previewVideo || !overlay || !startButton || !stopButton) {
         console.error("PostureAI camera elements are missing.");
         return;
     }
@@ -170,6 +171,8 @@
             poseContext.clearRect(0, 0, poseCanvas.width, poseCanvas.height);
             poseCanvas.hidden = true;
         }
+        previewVideo.hidden = false;
+        previewVideo.style.display = "block";
         video.hidden = false;
         video.style.display = "block";
 
@@ -282,6 +285,8 @@
 
         video.pause();
         video.srcObject = null;
+        previewVideo.pause();
+        previewVideo.srcObject = null;
 
         clearPreviousOverlay();
 
@@ -504,8 +509,8 @@
             overlay.src = newURL;
             overlay.hidden = false;
             overlay.style.display = "block";
-            video.hidden = true;
-            video.style.display = "none";
+            previewVideo.hidden = true;
+            previewVideo.style.display = "none";
 
             if (oldURL) {
                 URL.revokeObjectURL(oldURL);
@@ -640,8 +645,9 @@
 
             mediaStream = replacementStream;
             video.srcObject = replacementStream;
-            await video.play();
-            await waitForVideoReady(10000);
+            previewVideo.srcObject = new MediaStream(replacementStream.getVideoTracks());
+            await Promise.all([video.play(), previewVideo.play()]);
+            await Promise.all([waitForVideoReady(10000), waitForPreviewReady(10000)]);
 
             if (previousStream && previousStream !== replacementStream) {
                 previousStream.getTracks().forEach(track => track.stop());
@@ -661,6 +667,33 @@
                 }, Math.min(MAX_RETRY_DELAY, Math.max(2000, retryDelay)));
             }
         }
+    }
+
+    function waitForPreviewReady(timeoutMs) {
+        return new Promise(function (resolve, reject) {
+            if (previewVideo.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA &&
+                previewVideo.videoWidth > 0 && previewVideo.videoHeight > 0) return resolve();
+            let settled = false;
+            const finish = function (error) {
+                if (settled) return;
+                settled = true;
+                clearTimeout(timer);
+                previewVideo.removeEventListener("loadedmetadata", onReady);
+                previewVideo.removeEventListener("loadeddata", onReady);
+                previewVideo.removeEventListener("canplay", onReady);
+                if (error) reject(error); else resolve();
+            };
+            const onReady = function () {
+                if (previewVideo.videoWidth > 0 && previewVideo.videoHeight > 0 &&
+                    previewVideo.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) finish();
+            };
+            const timer = setTimeout(function () {
+                finish(new Error("The webcam preview did not receive video frames."));
+            }, timeoutMs);
+            previewVideo.addEventListener("loadedmetadata", onReady);
+            previewVideo.addEventListener("loadeddata", onReady);
+            previewVideo.addEventListener("canplay", onReady);
+        });
     }
 
     function waitForVideoReady(timeoutMs) {
@@ -904,11 +937,21 @@
     function restoreLocalCameraPreview() {
         // The local pipeline must always display the live webcam underneath
         // the transparent skeleton canvas. The JPEG fallback may hide it.
+        previewVideo.hidden = false;
+        previewVideo.style.display = "block";
+        previewVideo.style.visibility = "visible";
+        previewVideo.style.opacity = "1";
+        previewVideo.style.zIndex = "1";
+
+        // Keep a separate, non-composited source element for MediaPipe inference.
         video.hidden = false;
         video.style.display = "block";
-        video.style.visibility = "visible";
-        video.style.opacity = "1";
-        video.style.zIndex = "1";
+        video.style.visibility = "hidden";
+        video.style.opacity = "0";
+        video.style.width = "1px";
+        video.style.height = "1px";
+        video.style.position = "absolute";
+        video.style.left = "-10000px";
 
         overlay.hidden = true;
         overlay.style.display = "none";
@@ -1269,11 +1312,15 @@
             video.autoplay = true;
 
             video.srcObject = stream;
+            previewVideo.muted = true;
+            previewVideo.playsInline = true;
+            previewVideo.autoplay = true;
+            previewVideo.srcObject = new MediaStream(stream.getVideoTracks());
 
             // A successful getUserMedia call is not enough: wait until the
             // browser has decoded actual frames before marking the camera live.
-            await video.play();
-            await waitForVideoReady(10000);
+            await Promise.all([video.play(), previewVideo.play()]);
+            await Promise.all([waitForVideoReady(10000), waitForPreviewReady(10000)]);
 
             isCameraRunning = true;
             lastErrorMessage = "";
