@@ -29,6 +29,8 @@
     let workerReady = false;
     let workerBusy = false;
     let localFrameCallback = null;
+    let localLoopActive = false;
+    let localLoopGeneration = 0;
     let localFpsFrames = 0;
     let localFpsStartedAt = performance.now();
     let lastLandmarkPostAt = 0;
@@ -255,6 +257,11 @@
         }
         workerReady = false;
         workerBusy = false;
+        localLoopGeneration++;
+        localLoopActive = false;
+        if (localFrameCallback !== null && typeof video.cancelVideoFrameCallback === "function") {
+            video.cancelVideoFrameCallback(localFrameCallback);
+        }
         localFrameCallback = null;
         landmarkPostInFlight = false;
         sessionNumber++;
@@ -839,8 +846,29 @@
     }
 
     function startLocalPoseLoop(currentSession) {
+        if (localLoopActive || !workerReady || document.hidden) return;
+        localLoopActive = true;
+        const generation = ++localLoopGeneration;
+
+        const scheduleFrame = (callback) => {
+            if (!localLoopActive || generation !== localLoopGeneration ||
+                !isCameraRunning || currentSession !== sessionNumber || document.hidden) return;
+            if (typeof video.requestVideoFrameCallback === "function") {
+                localFrameCallback = video.requestVideoFrameCallback(callback);
+            } else {
+                requestAnimationFrame(callback);
+            }
+        };
+
         const submitFrame = async () => {
-            if (!isCameraRunning || currentSession !== sessionNumber || !workerReady) return;
+            if (!localLoopActive || generation !== localLoopGeneration ||
+                !isCameraRunning || currentSession !== sessionNumber || !workerReady) return;
+            if (document.hidden) {
+                localLoopActive = false;
+                localFrameCallback = null;
+                return;
+            }
+
             if (!workerBusy && video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
                 workerBusy = true;
                 try {
@@ -852,7 +880,9 @@
                         resizeHeight: Math.max(1, Math.round(sourceHeight * scale)),
                         resizeQuality: "low"
                     }).catch(() => createImageBitmap(video));
-                    if (!isCameraRunning || currentSession !== sessionNumber || !poseWorker) {
+
+                    if (!localLoopActive || generation !== localLoopGeneration ||
+                        !isCameraRunning || currentSession !== sessionNumber || !poseWorker) {
                         bitmap.close();
                         workerBusy = false;
                     } else {
@@ -863,18 +893,11 @@
                     console.warn("[PostureAI] Could not transfer webcam frame to AI worker:", error);
                 }
             }
-            if (!isCameraRunning || currentSession !== sessionNumber) return;
-            if (typeof video.requestVideoFrameCallback === "function") {
-                localFrameCallback = video.requestVideoFrameCallback(submitFrame);
-            } else {
-                requestAnimationFrame(submitFrame);
-            }
+
+            scheduleFrame(submitFrame);
         };
-        if (typeof video.requestVideoFrameCallback === "function") {
-            localFrameCallback = video.requestVideoFrameCallback(submitFrame);
-        } else {
-            requestAnimationFrame(submitFrame);
-        }
+
+        scheduleFrame(submitFrame);
     }
 
     function initializeBrowserPose(currentSession) {
@@ -1181,14 +1204,22 @@
 
     // Pause frame uploads while the page is hidden.
     document.addEventListener("visibilitychange", function () {
-        if (!isCameraRunning) {
-            return;
-        }
+        if (!isCameraRunning) return;
 
         if (document.hidden) {
             if (captureTimer !== null) {
                 clearTimeout(captureTimer);
                 captureTimer = null;
+            }
+
+            if (workerReady) {
+                localLoopGeneration++;
+                localLoopActive = false;
+                if (localFrameCallback !== null &&
+                    typeof video.cancelVideoFrameCallback === "function") {
+                    video.cancelVideoFrameCallback(localFrameCallback);
+                }
+                localFrameCallback = null;
             }
 
             console.log("PostureAI camera paused in background.");
@@ -1197,9 +1228,13 @@
         }
 
         console.log("PostureAI camera resumed in foreground.");
+        setStatus("Resuming posture analysis...", "loading");
 
-        if (!isSendingFrame) {
-            setStatus("Resuming posture analysis...", "loading");
+        if (workerReady && poseWorker) {
+            // Resume local inference only; never start the JPEG/Render fallback
+            // while the browser worker is already the active camera engine.
+            startLocalPoseLoop(sessionNumber);
+        } else if (!isSendingFrame) {
             scheduleNextFrame(sessionNumber);
         }
     });
