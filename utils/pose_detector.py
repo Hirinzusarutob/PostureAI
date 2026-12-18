@@ -100,24 +100,59 @@ class PoseDetector:
             landmark_color: Color for landmark points
             connection_color: Color for connection lines
         """
-        if self.results and self.results.pose_landmarks:
-            landmark_spec = self.mp_drawing.DrawingSpec(
-                color=landmark_color,
-                thickness=3,
-                circle_radius=5
-            )
-            connection_spec = self.mp_drawing.DrawingSpec(
-                color=connection_color,
-                thickness=3,
-                circle_radius=2
-            )
+        if not self.results or not self.results.pose_landmarks:
+            return frame
 
-            self.mp_drawing.draw_landmarks(
-                frame,
-                self.results.pose_landmarks,
-                self.mp_pose.POSE_CONNECTIONS if draw_connections else None,
-                landmark_spec,
-                connection_spec
+        # Draw the pose directly with OpenCV instead of relying on
+        # MediaPipe's default 0.5 visibility threshold. The default can
+        # hide many otherwise useful joints, especially on low-light
+        # webcams and compressed frames.
+        h, w = frame.shape[:2]
+        landmarks = self.results.pose_landmarks.landmark
+        visibility_threshold = 0.15
+        points = {}
+
+        for index, landmark in enumerate(landmarks):
+            visibility = float(getattr(landmark, "visibility", 1.0))
+            presence = float(getattr(landmark, "presence", 1.0))
+
+            if visibility < visibility_threshold or presence < 0.10:
+                continue
+
+            x = int(round(landmark.x * w))
+            y = int(round(landmark.y * h))
+
+            # Ignore points far outside the image, but clamp slightly
+            # out-of-frame coordinates to keep edge joints visible.
+            if x < -w * 0.1 or x > w * 1.1 or y < -h * 0.1 or y > h * 1.1:
+                continue
+
+            x = max(0, min(w - 1, x))
+            y = max(0, min(h - 1, y))
+            points[index] = (x, y)
+
+        if draw_connections:
+            for start_idx, end_idx in self.mp_pose.POSE_CONNECTIONS:
+                if start_idx in points and end_idx in points:
+                    cv2.line(
+                        frame,
+                        points[start_idx],
+                        points[end_idx],
+                        connection_color,
+                        thickness=4,
+                        lineType=cv2.LINE_AA
+                    )
+
+        # Draw every detected landmark, including face, fingers, torso,
+        # knees, ankles and feet—not only the major body joints.
+        for point in points.values():
+            cv2.circle(
+                frame, point, 6, landmark_color, thickness=-1,
+                lineType=cv2.LINE_AA
+            )
+            cv2.circle(
+                frame, point, 8, (255, 255, 255), thickness=1,
+                lineType=cv2.LINE_AA
             )
 
         return frame
