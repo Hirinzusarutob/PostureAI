@@ -54,7 +54,7 @@
     const POSE_LOSS_GRACE_MS = 220;
     let lastLocalVideoTime = -1;
     let lastLocalInferenceAt = 0;
-    // Keep the webcam preview rendering independently while limiting expensive pose inference to ~15 FPS.
+    // Keep the webcam preview independent; adapt pose inference from 20 to 60 FPS based on measured device speed.
     let LOCAL_INFERENCE_INTERVAL_MS = 33;
     let LOCAL_FRAME_WIDTH = 480;
     let LOCAL_FRAME_HEIGHT = 360;
@@ -1340,7 +1340,7 @@
                     video: {
                         width: { ideal: 480 },
                         height: { ideal: 360 },
-                        frameRate: { ideal: 30, max: 30 }
+                        frameRate: { ideal: 60, max: 60 }
                     }
                 },
                 {
