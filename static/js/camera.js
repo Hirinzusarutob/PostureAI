@@ -821,9 +821,12 @@
                 },
                 body: JSON.stringify({ landmarks: points })
             });
-            if (!response.ok) {
-                const data = await response.json().catch(() => ({}));
-                throw new Error(data.message || "Workout scoring update failed.");
+            const result = await response.json();
+            if (!response.ok || result.status !== "success") {
+                throw new Error(result.message || "Workout scoring update failed.");
+            }
+            if (result.analysis && typeof window.applyPostureAIAnalysis === "function") {
+                window.applyPostureAIAnalysis(result.analysis);
             }
             scoringFrames++;
             scoringFps = Number((scoringFrames / Math.max(1, (performance.now() - scoringStartedAt) / 1000)).toFixed(1));
@@ -873,7 +876,7 @@
                 return;
             }
             try {
-                poseWorker = new Worker("/static/js/pose-worker.js?v=browser-live-pose-1", { type: "module" });
+                poseWorker = new Worker("/static/js/pose-worker.js?v=browser-live-pose-2", { type: "module" });
             } catch (error) {
                 reject(error);
                 return;
