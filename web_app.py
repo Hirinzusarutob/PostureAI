@@ -1315,6 +1315,14 @@ def camera_landmarks():
                         "status": "error",
                         "message": "This account does not own the live exercise workspace."
                     }), 403
+                if (
+                    active_workout is not None
+                    and active_workout.get("user_id") != user_id
+                ):
+                    return jsonify({
+                        "status": "error",
+                        "message": "The active workout belongs to another account."
+                    }), 409
                 latest_pose_detected = False
                 workout_paused = bool(
                     active_workout is not None
