@@ -405,7 +405,41 @@ camera = None
 active_workout = None
 camera_owner_id = None
 camera_last_seen = None
+
 CAMERA_OWNER_TIMEOUT_SECONDS = 60
+
+
+def ensure_camera_owner(user_id):
+    """
+    Reconcile the in-memory camera owner when Render routes requests
+    across service instances. Each instance has its own process memory,
+    so an authenticated camera request may arrive at an instance that
+    has not seen the /exercise page request.
+    """
+    global camera_owner_id, camera_last_seen
+
+    now = time.monotonic()
+
+    with _camera_state_lock:
+        if camera_owner_id is None:
+            camera_owner_id = user_id
+            camera_last_seen = now
+            return True
+
+        if camera_owner_id == user_id:
+            camera_last_seen = now
+            return True
+
+        if (
+            active_workout is None
+            and camera_last_seen is not None
+            and now - camera_last_seen > CAMERA_OWNER_TIMEOUT_SECONDS
+        ):
+            camera_owner_id = user_id
+            camera_last_seen = now
+            return True
+
+        return False
 
 
 def cleanup_camera():
@@ -721,14 +755,15 @@ def camera_frame():
 
     user_id = g.current_user["id"]
 
-    # Verify that this logged-in user owns the exercise workspace.
-    with _camera_state_lock:
-        if camera_owner_id != user_id:
-            return jsonify({
-                "status": "error",
-                "message": "This account does not own the camera workspace."
-            }), 403
+    # Reconcile process-local ownership if Render routes this request
+    # to a different instance than the one that served /exercise.
+    if not ensure_camera_owner(user_id):
+        return jsonify({
+            "status": "error",
+            "message": "The live exercise workspace is being used by another account."
+        }), 409
 
+    with _camera_state_lock:
         if (
             active_workout is not None
             and active_workout.get("user_id") != user_id
@@ -737,8 +772,6 @@ def camera_frame():
                 "status": "error",
                 "message": "The active workout belongs to another account."
             }), 409
-
-        camera_last_seen = time.monotonic()
 
     # Reject unexpectedly large uploads.
     if request.content_length and request.content_length > 2 * 1024 * 1024:
@@ -1040,11 +1073,11 @@ def get_analysis():
         pose_detected = bool(pose_detector.is_pose_detected())
 
         with _camera_state_lock:
-            if camera_owner_id != g.current_user["id"]:
+            if not ensure_camera_owner(g.current_user["id"]):
                 return jsonify({
                     "status": "error",
-                    "message": "This account does not own the live analysis workspace."
-                }), 403
+                    "message": "The live exercise workspace is being used by another account."
+                }), 409
 
             analysis = dict(latest_analysis)
             analysis["feedback"] = list(
