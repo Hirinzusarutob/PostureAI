@@ -78,9 +78,18 @@
 
             <div class="video-wrapper" id="cameraWrapper">
 
+                <!-- Dedicated visible preview; the separate source video is reserved for AI frames. -->
+                <video
+                    id="cameraPreviewVideo"
+                    class="video-feed camera-preview"
+                    autoplay
+                    playsinline
+                    muted
+                ></video>
+
                 <video
                     id="cameraVideo"
-                    class="video-feed camera-preview"
+                    class="camera-analysis-source"
                     autoplay
                     playsinline
                     muted
@@ -287,7 +296,7 @@
     </div>
 
     <script src="{{ url_for('static', filename='js/main.js', v='workout-countdown-reset-1') }}"></script>
-    <script src="{{ url_for('static', filename='js/camera.js', v='smooth-pose-render-7') }}"></script>
+    <script src="{{ url_for('static', filename='js/camera.js', v='dedicated-preview-8') }}"></script>
     <script>
         // Initialize exercise
         setExercise('{{ exercise }}');
