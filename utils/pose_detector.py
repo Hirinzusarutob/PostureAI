@@ -103,13 +103,13 @@ class PoseDetector:
         if self.results and self.results.pose_landmarks:
             landmark_spec = self.mp_drawing.DrawingSpec(
                 color=landmark_color,
-                thickness=2,
-                circle_radius=3
+                thickness=3,
+                circle_radius=5
             )
             connection_spec = self.mp_drawing.DrawingSpec(
                 color=connection_color,
-                thickness=2,
-                circle_radius=1
+                thickness=3,
+                circle_radius=2
             )
 
             self.mp_drawing.draw_landmarks(
