@@ -29,6 +29,11 @@ def test_health_endpoint_is_public_and_does_not_require_database(client):
     ["/camera_frame", "/api/chatbot/history", "/api/workouts"],
 )
 def test_private_apis_reject_anonymous_requests(client, path):
-    response = client.get(path)
+    if path == "/camera_frame":
+        response = client.post(
+            path, data=b"not-a-real-frame", content_type="image/jpeg"
+        )
+    else:
+        response = client.get(path)
     assert response.status_code == 401
     assert response.is_json
