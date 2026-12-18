@@ -50,7 +50,9 @@ self.onmessage = function (event) {
     try {
         const timestamp = Math.max(Number(message.timestamp) || 0, lastTimestamp + 1);
         lastTimestamp = timestamp;
+        const inferenceStartedAt = performance.now();
         const result = landmarker.detectForVideo(bitmap, timestamp);
+        const inferenceMs = performance.now() - inferenceStartedAt;
         const points = result.poseLandmarks && result.poseLandmarks.length
             ? result.poseLandmarks[0].map(function (point) {
                 return {
@@ -61,7 +63,7 @@ self.onmessage = function (event) {
                 };
             })
             : null;
-        self.postMessage({ type: "result", landmarks: points, timestamp: timestamp });
+        self.postMessage({ type: "result", landmarks: points, timestamp: timestamp, inferenceMs: inferenceMs });
     } catch (error) {
         self.postMessage({
             type: "error",
