@@ -36,6 +36,10 @@
     let isSendingFrame = false;
     let isSendingLandmarks = false;
     let localPoseLandmarker = null;
+    let localPoseWorker = null;
+    let localPoseWorkerReady = false;
+    let localPoseWorkerBusy = false;
+    let localPoseWorkerFailed = false;
     let localPoseEnabled = false;
     let localPoseAnimationFrame = null;
     let lastLocalVideoTime = -1;
@@ -698,6 +702,13 @@
             cancelAnimationFrame(localPoseAnimationFrame);
             localPoseAnimationFrame = null;
         }
+        if (localPoseWorker) {
+            try { localPoseWorker.terminate(); } catch (ignored) {}
+            localPoseWorker = null;
+        }
+        localPoseWorkerReady = false;
+        localPoseWorkerBusy = false;
+        localPoseWorkerFailed = false;
         if (localPoseLandmarker) {
             try { localPoseLandmarker.close(); } catch (ignored) {}
             localPoseLandmarker = null;
@@ -710,6 +721,106 @@
             poseContext.clearRect(0, 0, poseCanvas.width, poseCanvas.height);
             poseCanvas.hidden = true;
         }
+    }
+
+    async function initializeLocalPoseWorker(currentSession) {
+        if (typeof Worker === "undefined" || typeof createImageBitmap !== "function") {
+            throw new Error("This browser does not support off-main-thread camera processing.");
+        }
+
+        setStatus("Starting background AI pose engine...", "loading");
+        const workerURL = new URL("/static/js/pose-worker.js?v=worker-pose-1", window.location.origin);
+        const worker = new Worker(workerURL, { type: "module", name: "PostureAI-PoseWorker" });
+        localPoseWorker = worker;
+
+        await new Promise(function (resolve, reject) {
+            let settled = false;
+            const timeout = setTimeout(function () {
+                if (settled) return;
+                settled = true;
+                reject(new Error("Background AI engine initialization timed out."));
+            }, 45000);
+
+            worker.onmessage = function (event) {
+                const message = event.data || {};
+                if (message.type === "ready") {
+                    if (settled) return;
+                    settled = true;
+                    clearTimeout(timeout);
+                    localPoseWorkerReady = true;
+                    localPoseWorkerFailed = false;
+                    resolve();
+                    return;
+                }
+                if (message.type === "result") {
+                    localPoseWorkerBusy = false;
+                    if (!isCameraRunning || currentSession !== sessionNumber) return;
+                    const landmarks = message.landmarks || null;
+                    drawLocalPose(landmarks);
+                    sendLocalLandmarks(landmarks, currentSession);
+                    const poseSeen = Boolean(landmarks);
+                    const statusNow = performance.now();
+                    if (poseSeen !== lastLocalPoseSeen || statusNow - lastLocalStatusAt > 1800) {
+                        setStatus(
+                            poseSeen
+                                ? "Smooth background AI tracking active - exercise scoring connected."
+                                : "AI is running - keep your full body inside the camera frame.",
+                            poseSeen ? "live" : "loading"
+                        );
+                        lastLocalPoseSeen = poseSeen;
+                        lastLocalStatusAt = statusNow;
+                    }
+                    return;
+                }
+                if (message.type === "error") {
+                    const error = new Error(message.message || "Background pose inference failed.");
+                    console.error("[PostureAI] Pose worker error:", error);
+                    if (!settled) {
+                        settled = true;
+                        clearTimeout(timeout);
+                        reject(error);
+                    } else if (!localPoseWorkerFailed) {
+                        localPoseWorkerFailed = true;
+                        localPoseWorkerBusy = false;
+                        setStatus("Background AI stopped - switching to compatibility mode...", "loading");
+                        stopLocalPoseLoop();
+                        initializeMediaPipe(currentSession).then(function (ready) {
+                            if (ready && isCameraRunning && currentSession === sessionNumber) {
+                                scheduleNextFrame(currentSession);
+                            }
+                        }).catch(function (fallbackError) {
+                            console.error("[PostureAI] Camera fallback failed:", fallbackError);
+                            setStatus("Webcam is live, but AI processing needs a page refresh.", "error");
+                        });
+                    }
+                }
+            };
+
+            worker.onerror = function (event) {
+                const error = new Error(event.message || "Background AI worker could not start.");
+                if (!settled) {
+                    settled = true;
+                    clearTimeout(timeout);
+                    reject(error);
+                } else if (!localPoseWorkerFailed) {
+                    localPoseWorkerFailed = true;
+                    console.error("[PostureAI] Pose worker crashed:", error);
+                    setStatus("Background AI stopped - please restart the camera.", "error");
+                }
+            };
+        });
+
+        if (!isCameraRunning || currentSession !== sessionNumber) {
+            worker.terminate();
+            if (localPoseWorker === worker) localPoseWorker = null;
+            localPoseWorkerReady = false;
+            return false;
+        }
+
+        localPoseEnabled = true;
+        restoreLocalCameraPreview();
+        window.postureAIMediaPipeReady = true;
+        return true;
     }
 
     async function initializeLocalPose(currentSession) {
@@ -884,42 +995,55 @@
     }
 
     function runLocalPoseLoop(currentSession) {
-        if (!isCameraRunning || currentSession !== sessionNumber || !localPoseLandmarker) {
+        if (!isCameraRunning || currentSession !== sessionNumber ||
+            (!localPoseLandmarker && !localPoseWorkerReady)) {
             return;
         }
 
+        const now = performance.now();
         if (!document.hidden &&
             video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA &&
             video.currentTime !== lastLocalVideoTime &&
-            performance.now() - lastLocalInferenceAt >= LOCAL_INFERENCE_INTERVAL_MS) {
+            now - lastLocalInferenceAt >= LOCAL_INFERENCE_INTERVAL_MS) {
             lastLocalVideoTime = video.currentTime;
-            lastLocalInferenceAt = performance.now();
-            try {
-                const timestamp = Math.max(performance.now(), lastTaskTimestamp + 1);
-                lastTaskTimestamp = timestamp;
-                const results = localPoseLandmarker.detectForVideo(video, timestamp);
-                const landmarks = results.poseLandmarks && results.poseLandmarks.length
-                    ? results.poseLandmarks[0]
-                    : null;
+            lastLocalInferenceAt = now;
 
-                drawLocalPose(landmarks);
-                sendLocalLandmarks(landmarks, currentSession);
-
-                const poseSeen = Boolean(landmarks);
-                const statusNow = performance.now();
-                if (poseSeen !== lastLocalPoseSeen || statusNow - lastLocalStatusAt > 1800) {
-                    setStatus(
-                        poseSeen
-                            ? "Live AI skeleton running on your device - exercise scoring connected."
-                            : "AI is running - keep your full body inside the camera frame.",
-                        poseSeen ? "live" : "loading"
-                    );
-                    lastLocalPoseSeen = poseSeen;
-                    lastLocalStatusAt = statusNow;
+            if (localPoseWorkerReady && localPoseWorker && !localPoseWorkerBusy) {
+                // Transfer a small camera snapshot; MediaPipe inference runs away from the UI thread.
+                localPoseWorkerBusy = true;
+                createImageBitmap(video, {
+                    resizeWidth: 480,
+                    resizeHeight: 360,
+                    resizeQuality: "low"
+                }).then(function (bitmap) {
+                    if (!isCameraRunning || currentSession !== sessionNumber ||
+                        !localPoseWorker || !localPoseWorkerReady) {
+                        bitmap.close();
+                        localPoseWorkerBusy = false;
+                        return;
+                    }
+                    const timestamp = Math.max(performance.now(), lastTaskTimestamp + 1);
+                    lastTaskTimestamp = timestamp;
+                    localPoseWorker.postMessage({ type: "frame", bitmap: bitmap, timestamp: timestamp }, [bitmap]);
+                }).catch(function (error) {
+                    localPoseWorkerBusy = false;
+                    console.warn("[PostureAI] Could not transfer camera frame to AI worker:", error);
+                });
+            } else if (localPoseLandmarker) {
+                // Compatibility path for browsers without a working module worker.
+                try {
+                    const timestamp = Math.max(performance.now(), lastTaskTimestamp + 1);
+                    lastTaskTimestamp = timestamp;
+                    const results = localPoseLandmarker.detectForVideo(video, timestamp);
+                    const landmarks = results.poseLandmarks && results.poseLandmarks.length
+                        ? results.poseLandmarks[0]
+                        : null;
+                    drawLocalPose(landmarks);
+                    sendLocalLandmarks(landmarks, currentSession);
+                } catch (error) {
+                    console.error("[PostureAI] Local pose inference failed:", error);
+                    setStatus("Local AI tracking encountered an issue. Please restart the camera.", "error");
                 }
-            } catch (error) {
-                console.error("[PostureAI] Local pose inference failed:", error);
-                setStatus("Local AI tracking encountered an issue. Please restart the camera.", "error");
             }
         }
 
@@ -1128,7 +1252,15 @@
             startCameraHealthMonitor(currentSession);
 
             try {
-                const localReady = await initializeLocalPose(currentSession);
+                let localReady = false;
+                try {
+                    localReady = await initializeLocalPoseWorker(currentSession);
+                    console.log("[PostureAI] Background pose worker ready - webcam preview remains independent.");
+                } catch (workerError) {
+                    console.warn("[PostureAI] Background worker unavailable; using local compatibility engine.", workerError);
+                    stopLocalPoseLoop();
+                    localReady = await initializeLocalPose(currentSession);
+                }
                 if (!localReady || !isCameraRunning || currentSession !== sessionNumber) {
                     return;
                 }
