@@ -693,14 +693,16 @@ def exercise_page():
         elif (
             camera_owner_id is not None
             and camera_owner_id != user_id
+            and active_workout is not None
         ):
             access_error = (
-                "The live exercise workspace is reserved by another account. "
-                "Please try again after that user signs out.",
+                "The live workout camera is currently being used by another account.",
                 409
             )
 
         else:
+            # No workout is active, so a newly opened exercise page may
+            # safely claim the idle camera workspace.
             access_error = None
             camera_owner_id = user_id
             camera_last_seen = time.monotonic()
