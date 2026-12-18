@@ -1307,6 +1307,23 @@ def camera_landmarks():
             "message": "A valid JSON landmark payload is required."
         }), 400
 
+    if payload.get("pose_detected") is False:
+        with _analyzer_lock:
+            with _camera_state_lock:
+                if camera_owner_id != user_id:
+                    return jsonify({
+                        "status": "error",
+                        "message": "This account does not own the live exercise workspace."
+                    }), 403
+                latest_pose_detected = False
+                workout_paused = bool(
+                    active_workout is not None
+                    and active_workout.get("paused", False)
+                )
+                if not workout_paused:
+                    latest_analysis = {}
+        return jsonify({"status": "success", "pose_detected": False})
+
     raw_landmarks = payload.get("landmarks")
     if not isinstance(raw_landmarks, list) or len(raw_landmarks) != 33:
         return jsonify({
