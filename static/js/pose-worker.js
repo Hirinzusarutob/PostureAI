@@ -1,6 +1,7 @@
 /*
  * PostureAI browser pose worker.
  * MediaPipe runs off the UI thread; camera frames never travel to Flask.
+ * Input frames are downscaled before inference and landmarks are smoothed.
  * SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 PostureAI contributors
  */
