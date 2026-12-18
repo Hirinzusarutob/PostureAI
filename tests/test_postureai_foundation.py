@@ -46,3 +46,20 @@ def test_pose_detector_returns_no_landmarks_for_blank_frame():
         assert detector.get_landmarks_as_array() is None
     finally:
         detector.release()
+
+
+def test_all_advanced_analyzers_handle_missing_landmarks_consistently():
+    required = {"angles", "feedback", "rep_count", "stage", "is_correct", "form_score"}
+
+    for exercise_name, analyzer_class in ADVANCED_ANALYZERS.items():
+        analyzer = analyzer_class()
+        result = analyzer.analyze({})
+
+        assert required.issubset(result), exercise_name
+        assert isinstance(result["angles"], dict), exercise_name
+        assert isinstance(result["feedback"], list), exercise_name
+        assert isinstance(result["rep_count"], int), exercise_name
+        assert 0 <= result["form_score"] <= 100, exercise_name
+
+        if exercise_name == "plank":
+            assert "hold_seconds" in result
