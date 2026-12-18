@@ -11,7 +11,7 @@
     const video = document.getElementById("cameraVideo");
     const overlay = document.getElementById("cameraOverlay");
     const poseCanvas = document.getElementById("cameraPoseCanvas");
-    const poseContext = poseCanvas ? poseCanvas.getContext("2d") : null;
+    const poseContext = poseCanvas ? poseCanvas.getContext("2d", { alpha: true, desynchronized: true }) : null;
     const startButton = document.getElementById("startCameraBtn");
     const stopButton = document.getElementById("stopCameraBtn");
     const placeholder = document.getElementById("cameraPlaceholder");
@@ -26,7 +26,7 @@
 
     let mediaStream = null;
     let captureCanvas = document.createElement("canvas");
-    let captureContext = captureCanvas.getContext("2d");
+    let captureContext = captureCanvas.getContext("2d", { willReadFrequently: true });
 
     let captureTimer = null;
     let cameraHealthTimer = null;
@@ -40,7 +40,8 @@
     let localPoseAnimationFrame = null;
     let lastLocalVideoTime = -1;
     let lastLocalInferenceAt = 0;
-    const LOCAL_INFERENCE_INTERVAL_MS = 40;
+    // Keep the webcam preview rendering independently while limiting expensive pose inference to ~15 FPS.
+    const LOCAL_INFERENCE_INTERVAL_MS = 66;
     let lastLandmarkUploadAt = 0;
     let lastNoPoseUploadAt = 0;
     let lastTaskTimestamp = 0;
@@ -613,8 +614,8 @@
                 audio: false,
                 video: {
                     facingMode: { ideal: "user" },
-                    width: { ideal: 640 },
-                    height: { ideal: 480 },
+                    width: { ideal: 480 },
+                    height: { ideal: 360 },
                     frameRate: { ideal: 30, max: 30 }
                 }
             });
@@ -785,8 +786,11 @@
     function drawLocalPose(landmarks) {
         if (!poseCanvas || !poseContext) return;
 
-        const width = video.videoWidth || 640;
-        const height = video.videoHeight || 480;
+        const sourceWidth = video.videoWidth || 640;
+        const sourceHeight = video.videoHeight || 480;
+        const renderScale = Math.min(1, 480 / sourceWidth);
+        const width = Math.max(1, Math.round(sourceWidth * renderScale));
+        const height = Math.max(1, Math.round(sourceHeight * renderScale));
         if (poseCanvas.width !== width || poseCanvas.height !== height) {
             poseCanvas.width = width;
             poseCanvas.height = height;
@@ -1002,8 +1006,8 @@
                     audio: false,
                     video: {
                         facingMode: { ideal: "user" },
-                        width: { ideal: 640 },
-                        height: { ideal: 480 },
+                        width: { ideal: 480 },
+                        height: { ideal: 360 },
                         frameRate: { ideal: 30, max: 30 }
                     }
                 },
