@@ -942,6 +942,14 @@ def camera_frame():
                 )
 
             else:
+                # Draw available face/hand landmarks and the live diagnostic
+                # HUD even when the full 33-point body pose is not detected.
+                frame = pose_detector.draw_landmarks(
+                    frame,
+                    landmark_color=(0, 255, 255),
+                    connection_color=(255, 255, 255)
+                )
+
                 cv2.putText(
                     frame,
                     "Step into the camera frame",
