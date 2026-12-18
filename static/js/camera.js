@@ -1,8 +1,9 @@
 
 /* ============================================================
    POSTUREAI - BROWSER CAMERA ENGINE
-   The browser owns the webcam.
-   Flask receives JPEG frames for MediaPipe analysis.
+   The browser owns the webcam and performs local pose inference.
+   Flask receives compact landmark packets for workout scoring.
+   JPEG upload remains only as a compatibility fallback.
    ============================================================ */
 
 (function () {
@@ -806,7 +807,7 @@
 
     async function sendLandmarksForScoring(points, currentSession) {
         const now = performance.now();
-        if (landmarkPostInFlight || now - lastLandmarkPostAt < 120 ||
+        if (landmarkPostInFlight || now - lastLandmarkPostAt < 85 ||
             !isCameraRunning || currentSession !== sessionNumber) return;
         lastLandmarkPostAt = now;
         landmarkPostInFlight = true;
@@ -843,7 +844,14 @@
             if (!workerBusy && video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
                 workerBusy = true;
                 try {
-                    const bitmap = await createImageBitmap(video);
+                    const sourceWidth = video.videoWidth;
+                    const sourceHeight = video.videoHeight;
+                    const scale = Math.min(1, 640 / Math.max(sourceWidth, sourceHeight));
+                    const bitmap = await createImageBitmap(video, {
+                        resizeWidth: Math.max(1, Math.round(sourceWidth * scale)),
+                        resizeHeight: Math.max(1, Math.round(sourceHeight * scale)),
+                        resizeQuality: "low"
+                    }).catch(() => createImageBitmap(video));
                     if (!isCameraRunning || currentSession !== sessionNumber || !poseWorker) {
                         bitmap.close();
                         workerBusy = false;
