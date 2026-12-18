@@ -988,6 +988,51 @@ def camera_frame():
                     2
                 )
 
+        # Final, independent skeleton render directly from MediaPipe results.
+        # This runs after exercise analysis/feedback so those steps cannot cover
+        # or omit the 33 body joints in the returned camera image.
+        rendered_joint_count = 0
+        pose_landmarks = getattr(results, "pose_landmarks", None)
+        if pose_detected and pose_landmarks:
+            image_h, image_w = frame.shape[:2]
+            body_points = {}
+            for joint_index, joint in enumerate(pose_landmarks.landmark):
+                try:
+                    joint_x = float(joint.x)
+                    joint_y = float(joint.y)
+                    if not np.isfinite(joint_x) or not np.isfinite(joint_y):
+                        continue
+                    if joint_x < -0.5 or joint_x > 1.5 or joint_y < -0.5 or joint_y > 1.5:
+                        continue
+                    body_points[joint_index] = (
+                        max(0, min(image_w - 1, int(joint_x * image_w))),
+                        max(0, min(image_h - 1, int(joint_y * image_h)))
+                    )
+                except (TypeError, ValueError, AttributeError):
+                    continue
+
+            rendered_joint_count = len(body_points)
+            for joint_a, joint_b in pose_detector.mp_pose.POSE_CONNECTIONS:
+                if joint_a in body_points and joint_b in body_points:
+                    cv2.line(
+                        frame, body_points[joint_a], body_points[joint_b],
+                        (255, 255, 255), 8, cv2.LINE_AA
+                    )
+                    cv2.line(
+                        frame, body_points[joint_a], body_points[joint_b],
+                        (255, 255, 0), 4, cv2.LINE_AA
+                    )
+
+            for joint_point in body_points.values():
+                cv2.circle(frame, joint_point, 9, (0, 0, 0), -1, cv2.LINE_AA)
+                cv2.circle(frame, joint_point, 6, (0, 255, 0), -1, cv2.LINE_AA)
+
+            cv2.putText(
+                frame, f"BODY JOINTS: {rendered_joint_count}/33",
+                (12, image_h - 18), cv2.FONT_HERSHEY_SIMPLEX,
+                0.7, (0, 255, 0), 2, cv2.LINE_AA
+            )
+
         # Return the annotated image to the browser.
         success, buffer = cv2.imencode(
             ".jpg",
@@ -1010,7 +1055,7 @@ def camera_frame():
                 "X-Content-Type-Options": "nosniff",
                 "X-PostureAI-Analysis": "running",
                 "X-PostureAI-Pose": "detected" if pose_detected else "not-detected",
-                "X-PostureAI-Joints": str(getattr(pose_detector, "last_drawn_joint_count", 0))
+                "X-PostureAI-Joints": str(rendered_joint_count)
             }
         )
 
