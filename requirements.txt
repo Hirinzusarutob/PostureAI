@@ -1,4 +1,4 @@
-opencv-python>=4.8.0,<5.0
+opencv-contrib-python>=4.8.0,<5.0
 # mediapipe 0.10.x >= 0.10.14 removed the legacy mp.solutions API.
 # This project uses mp.solutions.pose, so pin to the last compatible series.
 mediapipe==0.10.21
