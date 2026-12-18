@@ -1,4 +1,4 @@
-"""
+﻿"""
 pose_detector.py - MediaPipe Pose Detection Wrapper
 Handles all pose estimation functionality
 """
@@ -19,7 +19,7 @@ class PoseDetector:
     """
 
     def __init__(self,
-                 static_image_mode=True,
+                 static_image_mode=False,
                  model_complexity=MODEL_COMPLEXITY,
                  smooth_landmarks=True,
                  enable_segmentation=False,
@@ -69,7 +69,6 @@ class PoseDetector:
             29: 'LEFT_HEEL', 30: 'RIGHT_HEEL',
             31: 'LEFT_FOOT_INDEX', 32: 'RIGHT_FOOT_INDEX'
         }
-
     def detect_pose(self, frame):
         """
         Process one frame from the browser's continuing webcam stream.
@@ -84,22 +83,26 @@ class PoseDetector:
             rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
             rgb_frame = np.ascontiguousarray(rgb_frame)
             rgb_frame.flags.writeable = False
-            self.results = self.pose.process(rgb_frame)
+
+            results = self.pose.process(rgb_frame)
+
+            self.results = results
+            pose_landmarks = getattr(results, "pose_landmarks", None)
+
+            if pose_landmarks and len(pose_landmarks.landmark) >= 33:
+                self.landmarks = pose_landmarks.landmark
+                self.consecutive_pose_misses = 0
+            else:
+                self.landmarks = None
+                self.consecutive_pose_misses += 1
+
+            return frame, self.results
+
         except Exception:
             self.results = None
             self.landmarks = None
             raise
 
-        pose_landmarks = getattr(self.results, "pose_landmarks", None)
-
-        if pose_landmarks and len(pose_landmarks.landmark) >= 33:
-            self.landmarks = pose_landmarks.landmark
-            self.consecutive_pose_misses = 0
-        else:
-            self.landmarks = None
-            self.consecutive_pose_misses += 1
-
-        return frame, self.results
 
     def draw_landmarks(self, frame, draw_connections=True,
                        landmark_color=(0, 255, 0),
