@@ -613,7 +613,14 @@
             video.autoplay = true;
 
             video.srcObject = stream;
-            await video.play();
+
+            // getUserMedia has already opened the physical webcam. A browser
+            // autoplay/playback restriction must not release that live stream.
+            try {
+                await video.play();
+            } catch (playError) {
+                console.warn("[PostureAI Camera] Initial video playback will be retried:", playError.name);
+            }
 
             isCameraRunning = true;
             lastErrorMessage = "";
@@ -710,6 +717,17 @@
 
     startButton.addEventListener("click", startCamera);
     stopButton.addEventListener("click", stopCamera);
+
+    // The exercise page should request webcam access immediately. The browser
+    // will still show its normal permission prompt when permission is not granted.
+    // If permission is denied, the Start Camera button remains available for retry.
+    if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", function () {
+            startCamera();
+        }, { once: true });
+    } else {
+        startCamera();
+    }
 
     // Stop the physical webcam when the page is closed or navigated away.
     window.addEventListener("pagehide", stopCamera);
