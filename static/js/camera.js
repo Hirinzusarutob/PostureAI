@@ -1,4 +1,4 @@
-﻿
+
 /* ============================================================
    POSTUREAI - BROWSER CAMERA ENGINE
    The browser owns the webcam.
@@ -37,9 +37,12 @@
     let lastErrorMessage = "";
 
     const FRAME_INTERVAL = 500;
-    const FRAME_REQUEST_TIMEOUT = 15000;
-    const MAX_FRAME_WIDTH = 640;
-    const JPEG_QUALITY = 0.72;
+    const FRAME_REQUEST_TIMEOUT = 20000;
+    let MAX_FRAME_WIDTH = 640;
+    const MIN_FRAME_WIDTH = 320;
+    const MAX_RETRY_DELAY = 8000;
+    let retryDelay = FRAME_INTERVAL;
+    const JPEG_QUALITY = 0.68;
 
     function getCsrfToken() {
         const element = document.querySelector(
@@ -160,15 +163,20 @@
             lastVideoTime = video.currentTime;
 
             if (stalledVideoChecks >= 4) {
-                console.error(
-                    "[PostureAI Camera] Video feed appears frozen."
-                );
+                console.warn("[PostureAI Camera] Video feed stalled; attempting recovery.");
+                stalledVideoChecks = 0;
 
-                stopCamera();
-
-                showCameraError(
-                    "Camera feed appears frozen. Check your camera and press Start Camera to reconnect."
-                );
+                // A temporary browser/device pause must not end the session.
+                setStatus("Webcam is connected - recovering video feed...", "loading");
+                const activeTrack = mediaStream && mediaStream.getVideoTracks()[0];
+                if (activeTrack && activeTrack.readyState === "live") {
+                    try {
+                        const playResult = video.play();
+                        if (playResult && typeof playResult.catch === "function") {
+                            playResult.catch(function () {});
+                        }
+                    } catch (ignored) {}
+                }
             }
         }, 2000);
     }
@@ -267,13 +275,8 @@
 
         if (!captureContext) {
             console.error("[PostureAI Camera] Canvas context is unavailable.");
-
-            stopCamera();
-
-            showCameraError(
-                "Camera frame capture is unavailable in this browser. Try refreshing the page or using another browser."
-            );
-
+            setStatus("Webcam is on - browser frame capture is temporarily unavailable.", "loading");
+            scheduleNextFrame(currentSession, MAX_RETRY_DELAY);
             return;
         }
 
@@ -405,6 +408,7 @@
                 URL.revokeObjectURL(oldURL);
             }
 
+            retryDelay = FRAME_INTERVAL;
             setStatus("Camera active - AI posture analysis running", "live");
             lastErrorMessage = "";
 
@@ -416,23 +420,27 @@
                 console.error("Camera frame error:", error);
 
                 if (error.status === 413) {
-                    // An oversized frame cannot succeed without changing capture size.
-                    stopCamera();
-                    showCameraError(error.message);
+                    // Adaptively reduce frame size instead of shutting down the webcam.
+                    MAX_FRAME_WIDTH = Math.max(
+                        MIN_FRAME_WIDTH,
+                        Math.floor(MAX_FRAME_WIDTH * 0.75)
+                    );
+                    setStatus("Webcam is on - optimizing frame size and retrying...", "loading");
+                } else if (error.status === 401) {
+                    // Authentication needs a fresh login; keep the local stream alive.
+                    setStatus("Webcam is on - sign-in required to resume AI analysis.", "loading");
                 } else if (error.status === 403 || error.status === 409) {
-                    // Keep the user's physical webcam running while the
-                    // server-side workspace reconnects or ownership settles.
-                    lastErrorMessage = "";
-                    setStatus(
-                        "Webcam is on - reconnecting to posture analysis...",
-                        "loading"
-                    );
+                    setStatus("Webcam is on - reconnecting to the analysis workspace...", "loading");
+                } else if (error.name === "AbortError") {
+                    setStatus("Webcam is on - analysis timed out; retrying automatically...", "loading");
                 } else {
-                    setStatus(
-                        "Webcam is on - connection issue, retrying posture analysis...",
-                        "loading"
-                    );
+                    setStatus("Webcam is on - temporary analysis/network issue; retrying automatically...", "loading");
                 }
+
+                retryDelay = Math.min(
+                    MAX_RETRY_DELAY,
+                    Math.max(FRAME_INTERVAL, retryDelay * 2)
+                );
             }
 
         } finally {
@@ -454,7 +462,7 @@
         }
     }
 
-    function scheduleNextFrame(currentSession) {
+    function scheduleNextFrame(currentSession, delay) {
         if (
             document.hidden ||
             !isCameraRunning ||
@@ -467,7 +475,51 @@
         captureTimer = setTimeout(function () {
             captureTimer = null;
             processFrame(currentSession);
-        }, FRAME_INTERVAL);
+        }, Number.isFinite(delay) ? Math.max(0, delay) : retryDelay);
+    }
+
+    async function reconnectCameraTrack(currentSession) {
+        if (!isCameraRunning || currentSession !== sessionNumber) return;
+
+        const previousStream = mediaStream;
+        try {
+            const replacementStream = await navigator.mediaDevices.getUserMedia({
+                audio: false,
+                video: {
+                    facingMode: { ideal: "user" },
+                    width: { ideal: 1280 },
+                    height: { ideal: 720 },
+                    frameRate: { ideal: 15, max: 20 }
+                }
+            });
+
+            if (!isCameraRunning || currentSession !== sessionNumber) {
+                replacementStream.getTracks().forEach(track => track.stop());
+                return;
+            }
+
+            mediaStream = replacementStream;
+            video.srcObject = replacementStream;
+            await video.play();
+
+            if (previousStream && previousStream !== replacementStream) {
+                previousStream.getTracks().forEach(track => track.stop());
+            }
+
+            retryDelay = FRAME_INTERVAL;
+            stalledVideoChecks = 0;
+            setStatus("Webcam reconnected - restarting AI analysis...", "loading");
+            scheduleNextFrame(currentSession);
+        } catch (error) {
+            console.warn("[PostureAI Camera] Automatic camera reconnection failed:", error.name);
+            setStatus("Webcam reconnect is waiting - check browser camera permission/device.", "loading");
+
+            if (isCameraRunning && currentSession === sessionNumber) {
+                setTimeout(function () {
+                    reconnectCameraTrack(currentSession);
+                }, Math.min(MAX_RETRY_DELAY, Math.max(2000, retryDelay)));
+            }
+        }
     }
 
     async function startCamera() {
@@ -604,11 +656,10 @@
                             "[PostureAI Camera] Camera track ended."
                         );
 
-                        stopCamera();
-
-                        showCameraError(
-                            "Camera disconnected. Check your camera and press Start Camera to reconnect."
-                        );
+                        // The physical device ended the track. Attempt to reacquire
+                        // it without requiring the user to restart the whole page.
+                        setStatus("Webcam disconnected - attempting automatic reconnection...", "loading");
+                        reconnectCameraTrack(currentSession);
                     });
                 });
             }
