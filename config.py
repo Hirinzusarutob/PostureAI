@@ -19,9 +19,9 @@ FRAME_HEIGHT = 720
 FPS = 30
 
 # ============ MEDIAPIPE SETTINGS ============
-MIN_DETECTION_CONFIDENCE = 0.35
-MIN_TRACKING_CONFIDENCE = 0.35
-MODEL_COMPLEXITY = 1    # Full model improves small/far-body detection; use one serialized worker on hosted CPU
+MIN_DETECTION_CONFIDENCE = 0.30
+MIN_TRACKING_CONFIDENCE = 0.30
+MODEL_COMPLEXITY = 0    # Lite model is faster and more reliable for per-frame hosted inference
 
 # ============ EXERCISE SETTINGS ============
 SUPPORTED_EXERCISES = [
