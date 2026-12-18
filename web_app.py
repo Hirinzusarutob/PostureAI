@@ -1002,7 +1002,9 @@ def camera_frame():
             headers={
                 "Cache-Control": "no-store, no-cache, must-revalidate",
                 "Pragma": "no-cache",
-                "X-Content-Type-Options": "nosniff"
+                "X-Content-Type-Options": "nosniff",
+                "X-PostureAI-Analysis": "running",
+                "X-PostureAI-Pose": "detected" if pose_detected else "not-detected"
             }
         )
 
