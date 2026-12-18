@@ -280,6 +280,14 @@
             return;
         }
 
+        // The physical webcam is browser-owned. A missing/expired CSRF token
+        // must pause only server analysis, never prevent the webcam preview.
+        if (!getCsrfToken()) {
+            setStatus("Webcam is on - reconnecting securely to posture analysis...", "loading");
+            scheduleNextFrame(currentSession, MAX_RETRY_DELAY);
+            return;
+        }
+
         isSendingFrame = true;
         let requestController = null;
         let requestTimeout = null;
@@ -547,15 +555,6 @@
         if (!window.isSecureContext) {
             showCameraError(
                 "Camera access requires HTTPS or localhost. Open the secure PostureAI website."
-            );
-            return;
-        }
-
-        const token = getCsrfToken();
-
-        if (!token) {
-            showCameraError(
-                "Security token is missing. Reload the exercise page and try again."
             );
             return;
         }
