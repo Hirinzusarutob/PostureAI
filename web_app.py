@@ -753,6 +753,15 @@ def camera_heartbeat():
 
 
 
+def _camera_diag(stage, **details):
+    """Temporary camera diagnostics, enabled only when explicitly configured."""
+    if os.environ.get("POSTUREAI_CAMERA_DIAGNOSTICS") == "1":
+        extra = " ".join(
+            f"{key}={value}" for key, value in details.items()
+        )
+        app.logger.warning("[CAMERA-DIAG] %s %s", stage, extra)
+
+
 @app.route('/camera_frame', methods=['POST'])
 @login_required
 def camera_frame():
@@ -802,6 +811,7 @@ def camera_frame():
     # Decode the browser-captured JPEG into an OpenCV BGR image.
     encoded_frame = np.frombuffer(frame_bytes, dtype=np.uint8)
     frame = cv2.imdecode(encoded_frame, cv2.IMREAD_COLOR)
+    _camera_diag("jpeg_decode_complete", valid=frame is not None)
 
     if frame is None:
         return jsonify({
@@ -832,8 +842,12 @@ def camera_frame():
         # MediaPipe and analyzers are shared resources.
         # Never process two frames concurrently.
         with _analyzer_lock:
+            _camera_diag("mediapipe_inference_start", width=w, height=h)
             frame, results = pose_detector.detect_pose(frame)
+            _camera_diag("mediapipe_inference_complete")
+
             pose_detected = pose_detector.is_pose_detected()
+            _camera_diag("pose_state_read", detected=pose_detected)
 
             # Draw the MediaPipe body skeleton immediately after detection.
             # Exercise scoring must never prevent the skeleton from appearing.
@@ -878,7 +892,9 @@ def camera_frame():
                         analyzers["squat"]
                     )
 
+                    _camera_diag("exercise_analyzer_start", exercise=exercise_name)
                     analysis = analyzer.analyze(landmarks)
+                    _camera_diag("exercise_analyzer_complete")
 
                     with _camera_state_lock:
                         latest_analysis = analysis
@@ -991,6 +1007,8 @@ def camera_frame():
                     2
                 )
 
+        _camera_diag("final_skeleton_render_start")
+
         # Final, independent skeleton render directly from MediaPipe results.
         # This runs after exercise analysis/feedback so those steps cannot cover
         # or omit the 33 body joints in the returned camera image.
@@ -1068,12 +1086,20 @@ def camera_frame():
                 0.7, (0, 255, 0), 2, cv2.LINE_AA
             )
 
+        _camera_diag("final_skeleton_render_complete")
+
         # Return the annotated image to the browser.
+        _camera_diag(
+            "jpeg_encoding_start",
+            width=frame.shape[1],
+            height=frame.shape[0]
+        )
         success, buffer = cv2.imencode(
             ".jpg",
             frame,
             [cv2.IMWRITE_JPEG_QUALITY, 85]
         )
+        _camera_diag("jpeg_encoding_complete", success=success)
 
         if not success:
             return jsonify({
