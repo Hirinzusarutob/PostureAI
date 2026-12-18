@@ -596,6 +596,41 @@
         }
     }
 
+    function waitForVideoReady(timeoutMs) {
+        return new Promise(function (resolve, reject) {
+            if (video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA &&
+                video.videoWidth > 0 && video.videoHeight > 0) {
+                resolve();
+                return;
+            }
+
+            let settled = false;
+            const finish = function (error) {
+                if (settled) return;
+                settled = true;
+                clearTimeout(timer);
+                video.removeEventListener("loadedmetadata", onReady);
+                video.removeEventListener("loadeddata", onReady);
+                video.removeEventListener("canplay", onReady);
+                if (error) reject(error);
+                else resolve();
+            };
+            const onReady = function () {
+                if (video.videoWidth > 0 && video.videoHeight > 0 &&
+                    video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
+                    finish();
+                }
+            };
+            const timer = setTimeout(function () {
+                finish(new Error("The webcam connected but did not deliver video frames. Check the camera shutter, privacy key, or Windows camera app."));
+            }, timeoutMs);
+
+            video.addEventListener("loadedmetadata", onReady);
+            video.addEventListener("loadeddata", onReady);
+            video.addEventListener("canplay", onReady);
+        });
+    }
+
     async function startCamera() {
         if (isCameraRunning) {
             return;
@@ -624,19 +659,25 @@
         setStatus("Requesting camera permission...", "loading");
 
         try {
+            // Start with conservative settings. Some integrated laptop
+            // webcams/Windows drivers report 720p support but fail to deliver
+            // frames at that mode. Fall back to VGA before using device defaults.
             const cameraOptions = [
                 {
                     audio: false,
                     video: {
                         facingMode: { ideal: "user" },
-                        width: { ideal: 1280 },
-                        height: { ideal: 720 },
+                        width: { ideal: 640 },
+                        height: { ideal: 480 },
                         frameRate: { ideal: 15, max: 20 }
                     }
                 },
                 {
                     audio: false,
-                    video: { facingMode: "user" }
+                    video: {
+                        width: { ideal: 640 },
+                        height: { ideal: 480 }
+                    }
                 },
                 {
                     audio: false,
@@ -673,13 +714,10 @@
 
             video.srcObject = stream;
 
-            // getUserMedia has already opened the physical webcam. A browser
-            // autoplay/playback restriction must not release that live stream.
-            try {
-                await video.play();
-            } catch (playError) {
-                console.warn("[PostureAI Camera] Initial video playback will be retried:", playError.name);
-            }
+            // A successful getUserMedia call is not enough: wait until the
+            // browser has decoded actual frames before marking the camera live.
+            await video.play();
+            await waitForVideoReady(10000);
 
             isCameraRunning = true;
             lastErrorMessage = "";
@@ -777,16 +815,9 @@
     startButton.addEventListener("click", startCamera);
     stopButton.addEventListener("click", stopCamera);
 
-    // The exercise page should request webcam access immediately. The browser
-    // will still show its normal permission prompt when permission is not granted.
-    // If permission is denied, the Start Camera button remains available for retry.
-    if (document.readyState === "loading") {
-        document.addEventListener("DOMContentLoaded", function () {
-            startCamera();
-        }, { once: true });
-    } else {
-        startCamera();
-    }
+    // Start only from the user's button click. This avoids browsers opening
+    // the webcam during page initialization before the user can see/accept the
+    // permission prompt, and gives a reliable user-gesture for video playback.
 
     // Stop the physical webcam when the page is closed or navigated away.
     window.addEventListener("pagehide", stopCamera);
