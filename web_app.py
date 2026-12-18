@@ -832,6 +832,15 @@ def camera_frame():
             frame, results = pose_detector.detect_pose(frame)
             pose_detected = pose_detector.is_pose_detected()
 
+            # Draw the MediaPipe body skeleton immediately after detection.
+            # Exercise scoring must never prevent the skeleton from appearing.
+            if pose_detected:
+                frame = pose_detector.draw_landmarks(
+                    frame,
+                    landmark_color=(0, 255, 0),
+                    connection_color=(255, 255, 255)
+                )
+
             with _camera_state_lock:
                 exercise_name = current_exercise
                 workout_paused = (
@@ -881,12 +890,8 @@ def camera_frame():
                     (0, 200, 0) if is_correct else (0, 0, 200)
                 )
 
-                frame = pose_detector.draw_landmarks(
-                    frame,
-                    landmark_color=landmark_color,
-                    connection_color=connection_color
-                )
-
+                # The body skeleton is already rendered above, before
+                # analyzer execution, so it remains visible independently.
                 frame = feedback_gen.draw_feedback_on_frame(
                     frame,
                     analysis.get("feedback", []),
@@ -1016,9 +1021,12 @@ def camera_frame():
         # Return the original browser frame as a valid JPEG so the local
         # camera preview remains alive while the next frame retries analysis.
         try:
+            # Preserve any skeleton already drawn before a later analyzer
+            # or feedback error.
+            fallback_frame = frame if frame is not None else original_frame
             fallback_ok, fallback_buffer = cv2.imencode(
                 ".jpg",
-                original_frame,
+                fallback_frame,
                 [cv2.IMWRITE_JPEG_QUALITY, 75]
             )
 
