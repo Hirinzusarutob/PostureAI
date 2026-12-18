@@ -39,6 +39,8 @@
     let localPoseEnabled = false;
     let localPoseAnimationFrame = null;
     let lastLocalVideoTime = -1;
+    let lastLocalInferenceAt = 0;
+    const LOCAL_INFERENCE_INTERVAL_MS = 40;
     let lastLandmarkUploadAt = 0;
     let lastNoPoseUploadAt = 0;
     let lastTaskTimestamp = 0;
@@ -702,6 +704,7 @@
         localPoseEnabled = false;
         isSendingLandmarks = false;
         lastLocalVideoTime = -1;
+        lastLocalInferenceAt = 0;
         if (poseCanvas && poseContext) {
             poseContext.clearRect(0, 0, poseCanvas.width, poseCanvas.height);
             poseCanvas.hidden = true;
@@ -755,6 +758,7 @@
 
         localPoseLandmarker = detector;
         localPoseEnabled = true;
+        restoreLocalCameraPreview();
         window.postureAIMediaPipeReady = true;
         return true;
     }
@@ -880,11 +884,12 @@
             return;
         }
 
-        restoreLocalCameraPreview();
-
-        if (!document.hidden && video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA &&
-            video.currentTime !== lastLocalVideoTime) {
+        if (!document.hidden &&
+            video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA &&
+            video.currentTime !== lastLocalVideoTime &&
+            performance.now() - lastLocalInferenceAt >= LOCAL_INFERENCE_INTERVAL_MS) {
             lastLocalVideoTime = video.currentTime;
+            lastLocalInferenceAt = performance.now();
             try {
                 const timestamp = Math.max(performance.now(), lastTaskTimestamp + 1);
                 lastTaskTimestamp = timestamp;
