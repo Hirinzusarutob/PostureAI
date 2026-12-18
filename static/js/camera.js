@@ -415,12 +415,21 @@
             ) {
                 console.error("Camera frame error:", error);
 
-                if ([403, 409, 413].includes(error.status)) {
+                if (error.status === 413) {
+                    // An oversized frame cannot succeed without changing capture size.
                     stopCamera();
                     showCameraError(error.message);
+                } else if (error.status === 403 || error.status === 409) {
+                    // Keep the user's physical webcam running while the
+                    // server-side workspace reconnects or ownership settles.
+                    lastErrorMessage = "";
+                    setStatus(
+                        "Webcam is on - reconnecting to posture analysis...",
+                        "loading"
+                    );
                 } else {
                     setStatus(
-                        "Connection issue - retrying posture analysis...",
+                        "Webcam is on - connection issue, retrying posture analysis...",
                         "loading"
                     );
                 }
