@@ -287,9 +287,14 @@ function updateDashboard() {
     if (updateDashboard._inFlight) return;
     updateDashboard._inFlight = true;
 
-    fetch('/get_analysis')
+    fetch('/get_analysis', {
+        credentials: 'same-origin',
+        cache: 'no-store',
+        headers: { 'Accept': 'application/json' },
+        signal: AbortSignal.timeout(12000)
+    })
         .then(response => {
-            if (!response.ok) throw new Error('Network error');
+            if (!response.ok) throw new Error('Analysis request failed: ' + response.status);
             return response.json();
         })
         .then(data => {
@@ -485,22 +490,61 @@ function setWorkoutControls(active, paused = false) {
 }
 
 async function postWorkoutAction(endpoint, failureMessage) {
-    const response = await fetch(endpoint, {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json',
-            'X-CSRFToken': getCsrfToken()
-        },
-        body: JSON.stringify({})
-    });
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 15000);
 
-    const data = await response.json();
+    try {
+        const response = await fetch(endpoint, {
+            method: 'POST',
+            credentials: 'same-origin',
+            cache: 'no-store',
+            headers: {
+                'Accept': 'application/json',
+                'Content-Type': 'application/json',
+                'X-CSRFToken': getCsrfToken()
+            },
+            body: JSON.stringify({}),
+            signal: controller.signal
+        });
 
-    if (!response.ok || data.status !== 'success') {
-        throw new Error(data.message || failureMessage);
+        const responseText = await response.text();
+        let data = {};
+
+        try {
+            data = responseText ? JSON.parse(responseText) : {};
+        } catch (parseError) {
+            throw new Error(
+                response.status === 401
+                    ? 'Your session has expired. Please log in again.'
+                    : 'The server returned an unexpected response. Please refresh and try again.'
+            );
+        }
+
+        if (!response.ok || data.status !== 'success') {
+            if (response.status === 401) {
+                throw new Error('Your session has expired. Please log in again.');
+            }
+            if (response.status === 403) {
+                throw new Error(data.message || 'Your exercise workspace is not active. Refresh the exercise page and try again.');
+            }
+            if (response.status === 409) {
+                throw new Error(data.message || 'The workout workspace is busy. Refresh the exercise page and try again.');
+            }
+            throw new Error(data.message || failureMessage);
+        }
+
+        return data;
+    } catch (error) {
+        if (error && error.name === 'AbortError') {
+            throw new Error('The server took too long to respond. Your button has been re-enabled; please try once more.');
+        }
+        if (error instanceof TypeError) {
+            throw new Error('Could not reach the PostureAI server. Check your connection and try again.');
+        }
+        throw error;
+    } finally {
+        clearTimeout(timeoutId);
     }
-
-    return data;
 }
 
 async function startWorkout() {
@@ -538,7 +582,12 @@ async function startWorkout() {
 
     } catch (error) {
         if (button) button.disabled = false;
+        const status = document.getElementById('workoutStatus');
+        if (status) status.textContent = error.message;
         alert(error.message);
+    } finally {
+        // Never leave Start Workout grey after a failed or timed-out request.
+        if (button && !workoutActive) button.disabled = false;
     }
 }
 
