@@ -28,7 +28,7 @@ def postgres_schema():
     schema_path = Path(__file__).resolve().parents[1] / "database_migration" / "postgres_schema.sql"
     schema = schema_path.read_text(encoding="utf-8-sig")
     # Remove SQL comments line-by-line, then execute each DDL statement.
-    schema = "\\n".join(
+    schema = "\n".join(
         line for line in schema.splitlines()
         if not line.lstrip().startswith("--")
     )
