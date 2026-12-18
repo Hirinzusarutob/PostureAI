@@ -1,8 +1,8 @@
 
 /* ============================================================
    POSTUREAI - BROWSER CAMERA ENGINE
-   The browser owns the webcam.
-   Flask receives JPEG frames for MediaPipe analysis.
+   The browser owns the webcam and runs MediaPipe locally.
+   Flask receives lightweight landmarks for exercise scoring; JPEG processing remains a fallback.
    ============================================================ */
 
 (function () {
