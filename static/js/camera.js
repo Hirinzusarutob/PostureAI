@@ -627,8 +627,8 @@
                 audio: false,
                 video: {
                     facingMode: { ideal: "user" },
-                    width: { ideal: 480 },
-                    height: { ideal: 360 },
+                    width: { ideal: 640 },
+                    height: { ideal: 480 },
                     frameRate: { ideal: 30, max: 30 }
                 }
             });
@@ -1222,16 +1222,17 @@
                     audio: false,
                     video: {
                         facingMode: { ideal: "user" },
-                        width: { ideal: 480 },
-                        height: { ideal: 360 },
+                        width: { ideal: 640 },
+                        height: { ideal: 480 },
                         frameRate: { ideal: 30, max: 30 }
                     }
                 },
                 {
                     audio: false,
                     video: {
-                        width: { ideal: 640 },
-                        height: { ideal: 480 }
+                        width: { ideal: 480 },
+                        height: { ideal: 360 },
+                        frameRate: { ideal: 30, max: 30 }
                     }
                 },
                 {
