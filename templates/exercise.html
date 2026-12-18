@@ -166,12 +166,12 @@
 
                     <button type="button" class="workout-finish-btn"
                             id="finishWorkoutBtn" onclick="finishWorkout()" disabled>
-                        <i class="fas fa-flag-checkered"></i> Finish Workout
+                        <i class="fas fa-stop"></i> Stop Workout
                     </button>
 
                     <button type="button" class="reset-btn"
-                            id="resetBtn" onclick="resetCounter()">
-                        <i class="fas fa-redo"></i> Reset Counter
+                            id="resetBtn" onclick="resetWorkout()">
+                        <i class="fas fa-rotate-left"></i> Reset Workout
                     </button>
                 </div>
 
@@ -279,8 +279,8 @@
         </div>
     </div>
 
-    <script src="{{ url_for('static', filename='js/main.js') }}"></script>
-    <script src="{{ url_for('static', filename='js/camera.js', v='mediapipe-all-15-exercises-12') }}"></script>
+    <script src="{{ url_for('static', filename='js/main.js', v='workout-countdown-reset-1') }}"></script>
+    <script src="{{ url_for('static', filename='js/camera.js', v='mediapipe-lazy-init-workout-1') }}"></script>
     <script>
         // Initialize exercise
         setExercise('{{ exercise }}');

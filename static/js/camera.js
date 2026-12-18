@@ -32,12 +32,14 @@
     let stalledVideoChecks = 0;
     let isCameraRunning = false;
     let isSendingFrame = false;
+    let activeRequestController = null;
     let sessionNumber = 0;
+    window.postureAIMediaPipeReady = false;
     let previousObjectURL = null;
     let lastErrorMessage = "";
 
     const FRAME_INTERVAL = 700;
-    const FRAME_REQUEST_TIMEOUT = 25000;
+    const FRAME_REQUEST_TIMEOUT = 90000;
     let MAX_FRAME_WIDTH = 960;
     const MIN_FRAME_WIDTH = 320;
     const MAX_RETRY_DELAY = 8000;
@@ -219,6 +221,13 @@
     function stopCamera() {
         sessionNumber++;
         isCameraRunning = false;
+        window.postureAIMediaPipeReady = false;
+
+        // Cancel any in-flight server request when the user explicitly stops.
+        if (activeRequestController) {
+            activeRequestController.abort();
+            activeRequestController = null;
+        }
 
         stopCaptureLoop();
 
@@ -378,6 +387,7 @@
             }
 
             requestController = new AbortController();
+            activeRequestController = requestController;
 
             requestTimeout = setTimeout(function () {
                 requestController.abort();
@@ -530,6 +540,9 @@
             if (requestTimeout !== null) {
                 clearTimeout(requestTimeout);
             }
+            if (activeRequestController === requestController) {
+                activeRequestController = null;
+            }
             // An older request must not modify a newer camera session.
             if (currentSession === sessionNumber) {
                 isSendingFrame = false;
@@ -641,6 +654,48 @@
             video.addEventListener("loadeddata", onReady);
             video.addEventListener("canplay", onReady);
         });
+    }
+
+    async function initializeMediaPipe(currentSession) {
+        const controller = new AbortController();
+        const timeout = setTimeout(function () {
+            controller.abort();
+        }, 100000);
+
+        try {
+            const response = await fetch("/initialize_pose", {
+                method: "POST",
+                credentials: "same-origin",
+                cache: "no-store",
+                headers: {
+                    "Accept": "application/json",
+                    "Content-Type": "application/json",
+                    "X-CSRFToken": getCsrfToken()
+                },
+                body: JSON.stringify({}),
+                signal: controller.signal
+            });
+
+            let data = {};
+            try {
+                data = await response.json();
+            } catch (ignored) {}
+
+            if (!response.ok || data.status !== "success") {
+                throw new Error(
+                    data.message || "The Render server could not load MediaPipe Pose."
+                );
+            }
+
+            if (!isCameraRunning || currentSession !== sessionNumber) {
+                return false;
+            }
+
+            window.postureAIMediaPipeReady = true;
+            return true;
+        } finally {
+            clearTimeout(timeout);
+        }
     }
 
     async function startCamera() {
@@ -795,13 +850,32 @@
             startButton.disabled = true;
             stopButton.disabled = false;
 
-            setStatus(
-                "Camera connected - starting AI analysis...",
-                "live"
-            );
-
-            scheduleNextFrame(currentSession);
+            // Keep the raw webcam visible while the server loads MediaPipe.
+            // The AI overlay replaces it only after the first processed JPEG arrives.
+            setStatus("Webcam connected - loading MediaPipe Pose on Render...", "loading");
             startCameraHealthMonitor(currentSession);
+
+            try {
+                const mediaPipeReady = await initializeMediaPipe(currentSession);
+
+                if (!mediaPipeReady || !isCameraRunning ||
+                    currentSession !== sessionNumber) {
+                    return;
+                }
+
+                setStatus("MediaPipe ready - AI posture tracking started.", "live");
+                scheduleNextFrame(currentSession);
+            } catch (mediaPipeError) {
+                window.postureAIMediaPipeReady = false;
+                console.error("[PostureAI Camera] MediaPipe initialization failed:", mediaPipeError);
+                if (isCameraRunning && currentSession === sessionNumber) {
+                    setStatus(
+                        "Webcam preview is live, but MediaPipe could not load: " +
+                        (mediaPipeError.message || "server initialization failed"),
+                        "error"
+                    );
+                }
+            }
 
         } catch (error) {
             console.error("Unable to start PostureAI camera:", error);

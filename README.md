@@ -27,6 +27,14 @@
 
 ---
 
+## 🎥 Live Camera & Workout Flow
+
+- Click **Start Camera** to request browser webcam access and initialize the server-side MediaPipe Pose model on Render.
+- The live webcam preview remains visible while MediaPipe initializes; processed frames then display the detected 33-point body skeleton and exercise feedback.
+- Start Workout begins with a 3-second ready countdown, then tracks exercise repetitions and elapsed workout time.
+- **Stop Workout** ends and saves the session. **Reset Workout** clears the current session and counters without saving it.
+- Pause and Resume remain available during an active workout. All 15 exercise analyzers are retained.
+
 ## 🏃 Supported Exercises
 
 PostureAI currently includes **15 exercise analyzers**: five dedicated analyzers and ten additional rule-based MediaPipe analyzers.

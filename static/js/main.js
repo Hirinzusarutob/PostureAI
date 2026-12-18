@@ -386,6 +386,9 @@ let workoutActive = false;
 let workoutPaused = false;
 let workoutElapsedSeconds = 0;
 let workoutTimerInterval = null;
+let workoutCountdownInterval = null;
+let workoutCountdownCancel = null;
+let workoutStarting = false;
 let safetyPoseLostSince = null;
 let safetyLastAnnouncement = 0;
 let safetyDismissedUntil = 0;
@@ -469,7 +472,7 @@ function setWorkoutControls(active, paused = false) {
     }
 
     if (resetButton) {
-        resetButton.disabled = workoutActive;
+        resetButton.disabled = false;
     }
 
     if (status) {
@@ -547,7 +550,57 @@ async function postWorkoutAction(endpoint, failureMessage) {
     }
 }
 
+function runWorkoutCountdown(seconds) {
+    return new Promise(resolve => {
+        let remaining = seconds;
+        const status = document.getElementById('workoutStatus');
+        const timer = document.getElementById('workoutTimer');
+
+        const cancel = () => {
+            if (workoutCountdownInterval) {
+                clearInterval(workoutCountdownInterval);
+                workoutCountdownInterval = null;
+            }
+            workoutCountdownCancel = null;
+            if (timer) timer.textContent = formatWorkoutTime(workoutElapsedSeconds);
+            resolve(false);
+        };
+
+        workoutCountdownCancel = cancel;
+
+        const tick = () => {
+            if (remaining <= 0) {
+                if (workoutCountdownInterval) {
+                    clearInterval(workoutCountdownInterval);
+                    workoutCountdownInterval = null;
+                }
+                workoutCountdownCancel = null;
+                if (timer) timer.textContent = '00:00';
+                resolve(true);
+                return;
+            }
+
+            if (status) status.textContent = 'Get ready — workout starts in ' + remaining + '...';
+            if (timer) timer.textContent = '00:0' + remaining;
+            remaining -= 1;
+        };
+
+        tick();
+        workoutCountdownInterval = setInterval(tick, 1000);
+    });
+}
+
 async function startWorkout() {
+    if (workoutActive || workoutStarting) return;
+
+    if (window.postureAIMediaPipeReady !== true) {
+        const status = document.getElementById('workoutStatus');
+        const message = 'Start the camera and wait until MediaPipe is ready before starting your workout.';
+        if (status) status.textContent = message;
+        alert(message);
+        return;
+    }
+
     safetyVoiceEnabled = true;
     safetyLastAnnouncement = 0;
 
@@ -555,10 +608,13 @@ async function startWorkout() {
     if (voiceButton) voiceButton.textContent = 'Voice: On';
 
     const button = document.getElementById('startWorkoutBtn');
-
+    workoutStarting = true;
     if (button) button.disabled = true;
 
     try {
+        const countdownFinished = await runWorkoutCountdown(3);
+        if (!countdownFinished) return;
+
         const data = await postWorkoutAction(
             '/start_workout',
             'Could not start workout.'
@@ -571,23 +627,74 @@ async function startWorkout() {
         setWorkoutControls(true, false);
 
         const status = document.getElementById('workoutStatus');
-
         if (status) {
             const exerciseName = String(
                 data.exercise || currentExercise || 'workout'
             ).replace(/_/g, ' ');
-
             status.textContent = 'Workout started — ' + exerciseName;
         }
-
     } catch (error) {
+        const status = document.getElementById('workoutStatus');
+        if (status) status.textContent = error.message;
         if (button) button.disabled = false;
+        alert(error.message);
+        updateWorkoutTimer();
+    } finally {
+        workoutStarting = false;
+        if (button && !workoutActive) button.disabled = false;
+    }
+}
+
+async function resetWorkout() {
+    if (workoutCountdownCancel) {
+        workoutCountdownCancel();
+    }
+    workoutStarting = false;
+
+    if (workoutActive && !confirm('Reset this workout? The current session will be discarded and not saved.')) {
+        return;
+    }
+
+    const button = document.getElementById('resetBtn');
+    if (button) button.disabled = true;
+
+    try {
+        await postWorkoutAction(
+            '/reset_workout',
+            'Could not reset workout.'
+        );
+
+        stopWorkoutTimer();
+        workoutElapsedSeconds = 0;
+        lastRepCount = 0;
+        safetyPoseLostSince = null;
+        safetyDismissedUntil = 0;
+
+        setWorkoutControls(false, false);
+        updateWorkoutTimer();
+
+        const repCountEl = document.getElementById('repCount');
+        const stageBadgeEl = document.getElementById('stageBadge');
+        const holdSecondsEl = document.getElementById('holdSeconds');
+        const holdStatusEl = document.getElementById('holdStatus');
+        const status = document.getElementById('workoutStatus');
+        const safetyReminder = document.getElementById('safetyReminder');
+
+        if (repCountEl) repCountEl.textContent = '0';
+        if (stageBadgeEl) stageBadgeEl.textContent = 'READY';
+        if (holdSecondsEl) holdSecondsEl.textContent = '0';
+        if (holdStatusEl) holdStatusEl.textContent = 'WAITING';
+        if (safetyReminder) safetyReminder.hidden = true;
+        if (status) status.textContent = 'Workout reset. Ready when you are.';
+        updateFormScore(100);
+        renderFeedback([]);
+        renderAngles({});
+    } catch (error) {
         const status = document.getElementById('workoutStatus');
         if (status) status.textContent = error.message;
         alert(error.message);
     } finally {
-        // Never leave Start Workout grey after a failed or timed-out request.
-        if (button && !workoutActive) button.disabled = false;
+        if (button) button.disabled = false;
     }
 }
 
