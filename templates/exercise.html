@@ -21,7 +21,7 @@
     </style>
 
 <link rel="stylesheet" href="{{ url_for('static', filename='css/premium-ui.css') }}">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/camera.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/camera.css', v='main-fullbody-hq-2') }}">
 
     <meta name="theme-color" content="#f3f6fb">
     <link rel="manifest" href="{{ url_for('static', filename='manifest.webmanifest') }}">
@@ -280,7 +280,7 @@
     </div>
 
     <script src="{{ url_for('static', filename='js/main.js', v='workout-countdown-reset-1') }}"></script>
-    <script src="{{ url_for('static', filename='js/camera.js', v='mediapipe-lazy-init-workout-1') }}"></script>
+    <script src="{{ url_for('static', filename='js/camera.js', v='main-fullbody-hq-2') }}"></script>
     <script>
         // Initialize exercise
         setExercise('{{ exercise }}');
