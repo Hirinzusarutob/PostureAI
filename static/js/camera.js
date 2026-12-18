@@ -24,7 +24,7 @@
 
     let mediaStream = null;
     let captureCanvas = document.createElement("canvas");
-    let captureContext = captureCanvas.getContext("2d");
+    let captureContext = captureCanvas.getContext("2d", { willReadFrequently: true });
 
     let captureTimer = null;
     let cameraHealthTimer = null;
@@ -37,6 +37,15 @@
     window.postureAIMediaPipeReady = false;
     let previousObjectURL = null;
     let lastErrorMessage = "";
+    let lastFrameRoundTripMs = 0;
+    let successfulFrameCount = 0;
+    let performanceWindowStartedAt = performance.now();
+    window.postureAIPerformance = {
+        analysisFps: 0,
+        averageRoundTripMs: 0,
+        lastRoundTripMs: 0,
+        successfulFrames: 0
+    };
 
     // Faster server-analysis cadence. Requests remain single-flight to protect Render CPU.
     const FRAME_INTERVAL = 200;
@@ -298,6 +307,16 @@
         }
     }
 
+    function getAdaptiveFrameDelay(roundTripMs) {
+        // Keep only one request in flight. Wait briefly after fast responses,
+        // and back off when Render/network latency rises instead of queuing stale frames.
+        if (roundTripMs <= 250) return 25;
+        if (roundTripMs <= 500) return 50;
+        if (roundTripMs <= 900) return 90;
+        if (roundTripMs <= 1500) return 150;
+        return 250;
+    }
+
     async function processFrame(currentSession) {
         if (
             document.hidden ||
@@ -334,6 +353,8 @@
         }
 
         isSendingFrame = true;
+        const frameStartedAt = performance.now();
+        let nextFrameDelay = FRAME_INTERVAL;
         let requestController = null;
         let requestTimeout = null;
 
@@ -473,7 +494,17 @@
                 URL.revokeObjectURL(oldURL);
             }
 
-            retryDelay = FRAME_INTERVAL;
+            lastFrameRoundTripMs = performance.now() - frameStartedAt;
+            successfulFrameCount++;
+            const elapsedWindow = Math.max(1, (performance.now() - performanceWindowStartedAt) / 1000);
+            window.postureAIPerformance = {
+                analysisFps: Number((successfulFrameCount / elapsedWindow).toFixed(2)),
+                averageRoundTripMs: Number((lastFrameRoundTripMs).toFixed(1)),
+                lastRoundTripMs: Number((lastFrameRoundTripMs).toFixed(1)),
+                successfulFrames: successfulFrameCount
+            };
+            nextFrameDelay = getAdaptiveFrameDelay(lastFrameRoundTripMs);
+            retryDelay = nextFrameDelay;
             if (analysisState === "temporarily-unavailable") {
                 setStatus("Webcam active - AI processing failed on this frame; retrying...", "loading");
                 retryDelay = Math.min(MAX_RETRY_DELAY, Math.max(FRAME_INTERVAL, retryDelay * 2));
@@ -554,7 +585,7 @@
                 currentSession === sessionNumber &&
                 !lastErrorMessage
             ) {
-                scheduleNextFrame(currentSession);
+                scheduleNextFrame(currentSession, nextFrameDelay);
             }
         }
     }
