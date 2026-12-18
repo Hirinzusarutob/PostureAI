@@ -1,0 +1,137 @@
+/* POSTUREAI ? PERMANENT WHITE THEME */
+:root,
+html,
+html[data-theme],
+html[data-theme="light"],
+html[data-theme="dark"] {
+    color-scheme: light !important;
+
+    --bg-primary: #ffffff;
+    --bg-secondary: #f7f9fc;
+    --bg-card: #ffffff;
+    --bg-card-hover: #f8fafc;
+    --border: #e5eaf2;
+    --text-primary: #172033;
+    --text-secondary: #52627a;
+    --text-muted: #748198;
+
+    --pa-surface: #ffffff;
+    --pa-page: #ffffff;
+    --pa-ink: #172033;
+    --pa-muted: #64748b;
+    --pa-border: #e3eaf3;
+}
+
+html, body {
+    background: #ffffff !important;
+    color: #172033 !important;
+}
+
+body {
+    -webkit-font-smoothing: antialiased;
+}
+
+/* Navigation */
+.navbar,
+.navbar.scrolled,
+.topbar {
+    background: rgba(255,255,255,.97) !important;
+    color: #172033 !important;
+    border-bottom: 1px solid #e5eaf2 !important;
+}
+
+/* Common panels and cards */
+.metric,
+.panel,
+.metric-card,
+.chart-card,
+.insight-card,
+.history-stat,
+.history-panel,
+.profile-card,
+.video-panel,
+.dash-card,
+.dashboard-panel,
+.admin-card,
+.analytics-card,
+.exercise-card,
+.stat-card,
+.student-card {
+    background: #ffffff !important;
+    color: #172033 !important;
+    border-color: #e5eaf2 !important;
+    box-shadow: 0 8px 28px rgba(30, 50, 80, .07) !important;
+}
+
+/* Text */
+h1, h2, h3, h4, h5, h6,
+p, label, th, td,
+.nav-brand, .nav-link {
+    color: inherit;
+}
+
+/* Form controls */
+input, select, textarea {
+    background: #ffffff !important;
+    color: #172033 !important;
+    border-color: #dce3ed !important;
+}
+
+input::placeholder,
+textarea::placeholder {
+    color: #8995a8 !important;
+}
+
+/* Tables */
+table {
+    background: #ffffff !important;
+    color: #172033 !important;
+}
+
+th {
+    background: #f7f9fc !important;
+    color: #52627a !important;
+}
+
+td, th {
+    border-color: #e8edf4 !important;
+}
+
+/* Chatbot */
+.chatbot-window,
+.chatbot-panel,
+.chatbot-body {
+    background: #ffffff !important;
+    color: #172033 !important;
+}
+
+.chatbot-message.assistant,
+.chatbot-bubble.assistant {
+    background: #f0f3f9 !important;
+    color: #26364d !important;
+}
+
+/* Keep camera and media preview areas functional */
+video,
+canvas,
+.video-wrapper,
+.camera-preview,
+#cameraPreview,
+#videoElement {
+    background-color: #101827;
+}
+
+/* Remove any leftover theme controls */
+.theme-toggle {
+    display: none !important;
+}
+
+/* Scrollbar */
+::-webkit-scrollbar-track {
+    background: #f1f4f8;
+}
+
+::-webkit-scrollbar-thumb {
+    background: #c5cfdd;
+    border-radius: 6px;
+}
