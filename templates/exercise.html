@@ -280,13 +280,13 @@
     </div>
 
     <script src="{{ url_for('static', filename='js/main.js') }}"></script>
-    <script src="{{ url_for('static', filename='js/camera.js', v='camera-auto-start-3') }}"></script>
+    <script src="{{ url_for('static', filename='js/camera.js', v='camera-stable-preview-4') }}"></script>
     <script>
         // Initialize exercise
         setExercise('{{ exercise }}');
 
         // Start polling for analysis data
-        setInterval(updateDashboard, 250);
+        setInterval(updateDashboard, 1000);
 
         // Keep the shared camera workspace reservation alive.
         let cameraHeartbeatTimer = null;
