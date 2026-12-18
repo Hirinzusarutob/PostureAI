@@ -1004,7 +1004,8 @@ def camera_frame():
                 "Pragma": "no-cache",
                 "X-Content-Type-Options": "nosniff",
                 "X-PostureAI-Analysis": "running",
-                "X-PostureAI-Pose": "detected" if pose_detected else "not-detected"
+                "X-PostureAI-Pose": "detected" if pose_detected else "not-detected",
+                "X-PostureAI-Joints": str(getattr(pose_detector, "last_drawn_joint_count", 0))
             }
         )
 
