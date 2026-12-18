@@ -315,6 +315,12 @@
     }
 
     async function processFrame(currentSession) {
+        // Browser-side MediaPipe owns inference when enabled. Never start the
+        // legacy JPEG -> Flask -> JPEG pipeline in that mode.
+        if (localPoseEnabled || localPoseLandmarker) {
+            return;
+        }
+
         if (
             document.hidden ||
             !isCameraRunning ||
@@ -576,7 +582,10 @@
     }
 
     function scheduleNextFrame(currentSession, delay) {
+        // The timer is exclusively for the server-side fallback pipeline.
         if (
+            localPoseEnabled ||
+            localPoseLandmarker ||
             document.hidden ||
             !isCameraRunning ||
             currentSession !== sessionNumber ||
@@ -1170,7 +1179,7 @@
 
         console.log("PostureAI camera resumed in foreground.");
 
-        if (!isSendingFrame) {
+        if (!isSendingFrame && !localPoseEnabled && !localPoseLandmarker) {
             setStatus("Resuming posture analysis...", "loading");
             scheduleNextFrame(sessionNumber);
         }
