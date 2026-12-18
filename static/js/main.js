@@ -282,6 +282,11 @@ function dismissSafetyReminder() {
 
 
 function updateDashboard() {
+    // Never stack dashboard requests: camera frames and analysis share the
+    // same small Render instance, so overlapping polls can starve the webcam.
+    if (updateDashboard._inFlight) return;
+    updateDashboard._inFlight = true;
+
     fetch('/get_analysis')
         .then(response => {
             if (!response.ok) throw new Error('Network error');
@@ -339,7 +344,11 @@ function updateDashboard() {
             renderAngles(data.angles);
         })
         .catch(() => {
-            // Silent fail to avoid console spam during polling
+            // Silent fail to avoid console spam during polling.
+            // Camera preview remains browser-owned if the server is unavailable.
+        })
+        .finally(() => {
+            updateDashboard._inFlight = false;
         });
 }
 
