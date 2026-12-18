@@ -19,9 +19,9 @@ FRAME_HEIGHT = 720
 FPS = 30
 
 # ============ MEDIAPIPE SETTINGS ============
-MIN_DETECTION_CONFIDENCE = 0.7
+MIN_DETECTION_CONFIDENCE = 0.5
 MIN_TRACKING_CONFIDENCE = 0.5
-MODEL_COMPLEXITY = 1    # 0=Lite, 1=Full, 2=Heavy
+MODEL_COMPLEXITY = 0    # 0=Lite, 1=Full, 2=Heavy; lighter model improves hosted CPU inference
 
 # ============ EXERCISE SETTINGS ============
 SUPPORTED_EXERCISES = [
