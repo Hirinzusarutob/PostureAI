@@ -72,10 +72,13 @@ class PoseDetector:
 
     def detect_pose(self, frame):
         """
-        Run one independent MediaPipe Pose inference on each uploaded webcam
-        frame. Browser uploads are intermittent JPEG snapshots, not a
-        continuous camera stream, so static-image mode avoids relying on
-        tracking state between requests.
+        Process one frame from the browser's continuing webcam stream.
+
+        The detector is created in video/tracking mode by the web application.
+        Reusing tracking state avoids running a full independent person
+        detection on every JPEG upload, which is significantly more expensive
+        on a small hosted CPU. A single inference is intentionally performed
+        per request; no second recovery inference is run on missed frames.
         """
         try:
             rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
@@ -88,25 +91,6 @@ class PoseDetector:
             raise
 
         pose_landmarks = getattr(self.results, "pose_landmarks", None)
-
-        # Recovery pass for difficult webcam frames. Browser JPEG compression,
-        # dim rooms and mirrored camera feeds can cause a false no-pose result.
-        # Keep the normal path to one inference; retry only when it found no body.
-        if not pose_landmarks or len(pose_landmarks.landmark) < 33:
-            try:
-                recovery = cv2.flip(rgb_frame, 1)
-                recovery = cv2.convertScaleAbs(recovery, alpha=1.15, beta=8)
-                recovery = np.ascontiguousarray(recovery)
-                recovery.flags.writeable = False
-                retry_results = self.pose.process(recovery)
-                retry_landmarks = getattr(retry_results, "pose_landmarks", None)
-                if retry_landmarks and len(retry_landmarks.landmark) >= 33:
-                    self.results = retry_results
-                    pose_landmarks = retry_landmarks
-            except Exception:
-                # Preserve the primary result; a failed recovery must not
-                # interrupt the camera stream.
-                pass
 
         if pose_landmarks and len(pose_landmarks.landmark) >= 33:
             self.landmarks = pose_landmarks.landmark
