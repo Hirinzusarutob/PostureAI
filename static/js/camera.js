@@ -396,6 +396,7 @@
             }
 
             const analysisState = response.headers.get("X-PostureAI-Analysis");
+            const poseState = response.headers.get("X-PostureAI-Pose");
             const resultBlob = await response.blob();
 
             if (
@@ -419,11 +420,17 @@
 
             retryDelay = FRAME_INTERVAL;
             if (analysisState === "temporarily-unavailable") {
-                setStatus("Webcam active - AI is recovering; retrying posture analysis...", "loading");
+                setStatus("Webcam active - AI processing failed on this frame; retrying...", "loading");
                 retryDelay = Math.min(MAX_RETRY_DELAY, Math.max(FRAME_INTERVAL, retryDelay * 2));
+            } else if (poseState === "not-detected") {
+                retryDelay = FRAME_INTERVAL;
+                setStatus("AI is running - move fully into view so body joints can be detected.", "loading");
+            } else if (poseState === "detected") {
+                retryDelay = FRAME_INTERVAL;
+                setStatus("AI tracking active - body joints detected.", "live");
             } else {
                 retryDelay = FRAME_INTERVAL;
-                setStatus("Camera active - AI posture analysis running", "live");
+                setStatus("Camera active - waiting for AI tracking response...", "loading");
             }
             lastErrorMessage = "";
 
