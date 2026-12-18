@@ -17,7 +17,36 @@
     background: #050914;
 }
 
-/* Browser webcam preview */
+/* Dedicated visible webcam preview, separate from the AI frame source. */
+#cameraPreviewVideo.camera-preview {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    background: #050914;
+    transform: scaleX(-1);
+}
+
+/* AI source stays decoded but is never composited over the visible preview. */
+#cameraVideo.camera-analysis-source {
+    position: absolute !important;
+    left: -10000px !important;
+    top: 0 !important;
+    width: 1px !important;
+    height: 1px !important;
+    opacity: 0 !important;
+    visibility: hidden !important;
+    pointer-events: none !important;
+}
+
+#cameraPreviewVideo[hidden] {
+    display: none !important;
+}
+
+/* Legacy selector retained for compatibility with older templates. */
 #cameraVideo.camera-preview {
     position: absolute;
     inset: 0;
