@@ -281,6 +281,32 @@ function dismissSafetyReminder() {
 }
 
 
+function applyPostureAIAnalysis(data) {
+    if (!data || typeof data !== 'object') return;
+    updateSafetyMonitor(data);
+    const repCountEl = document.getElementById('repCount');
+    if (repCountEl) {
+        const newCount = Number(data.rep_count || 0);
+        if (newCount !== lastRepCount && newCount > lastRepCount) {
+            repCountEl.style.transform = 'scale(1.3)';
+            setTimeout(() => { repCountEl.style.transform = 'scale(1)'; }, 300);
+        }
+        repCountEl.textContent = newCount;
+        lastRepCount = newCount;
+    }
+    const stageBadgeEl = document.getElementById('stageBadge');
+    if (stageBadgeEl) stageBadgeEl.textContent = (data.stage || 'READY').toUpperCase();
+    const holdSecondsEl = document.getElementById('holdSeconds');
+    if (holdSecondsEl) holdSecondsEl.textContent = Math.floor(Number(data.hold_seconds || 0));
+    const holdStatusEl = document.getElementById('holdStatus');
+    if (holdStatusEl) holdStatusEl.textContent = Number(data.hold_seconds || 0) > 0 ? 'HOLD TRACKING' : 'WAITING';
+    if (data.form_score !== undefined) updateFormScore(data.form_score);
+    renderFeedback(data.feedback);
+    renderAngles(data.angles);
+}
+window.applyPostureAIAnalysis = applyPostureAIAnalysis;
+
+
 function updateDashboard() {
     // Never stack dashboard requests: camera frames and analysis share the
     // same small Render instance, so overlapping polls can starve the webcam.
@@ -297,56 +323,8 @@ function updateDashboard() {
             if (!response.ok) throw new Error('Analysis request failed: ' + response.status);
             return response.json();
         })
-        .then(data => {
-            updateSafetyMonitor(data);
-
-            // Update rep count with animation
-            const repCountEl = document.getElementById('repCount');
-            if (repCountEl) {
-                const newCount = data.rep_count || 0;
-                if (newCount !== lastRepCount && newCount > lastRepCount) {
-                    // Flash animation on new rep
-                    repCountEl.style.transform = 'scale(1.3)';
-                    setTimeout(() => {
-                        repCountEl.style.transform = 'scale(1)';
-                    }, 300);
-                }
-                repCountEl.textContent = newCount;
-                lastRepCount = newCount;
-            }
-
-            // Update stage badge
-            const stageBadgeEl = document.getElementById('stageBadge');
-            if (stageBadgeEl) {
-                const stage = (data.stage || 'READY').toUpperCase();
-                stageBadgeEl.textContent = stage;
-            }
-
-            // Update Plank hold-time display
-            const holdSecondsEl = document.getElementById('holdSeconds');
-            if (holdSecondsEl) {
-                holdSecondsEl.textContent = Math.floor(
-                    Number(data.hold_seconds || 0)
-                );
-            }
-
-            const holdStatusEl = document.getElementById('holdStatus');
-            if (holdStatusEl) {
-                holdStatusEl.textContent = Number(data.hold_seconds || 0) > 0
-                    ? 'HOLD TRACKING'
-                    : 'WAITING';
-            }
-
-            // Update form score
-            if (data.form_score !== undefined) {
-                updateFormScore(data.form_score);
-            }
-
-            // Update feedback
-            renderFeedback(data.feedback);
-
-            // Update angles
-            renderAngles(data.angles);
+.then(data => {
+            applyPostureAIAnalysis(data);
         })
         .catch(() => {
             // Silent fail to avoid console spam during polling.
