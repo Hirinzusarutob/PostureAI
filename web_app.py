@@ -598,6 +598,15 @@ def generate_frames():
                 )
 
             else:
+                # Keep the AI overlay visible as soon as the webcam is active,
+                # even before a full body pose is detected. This also allows
+                # face/hand landmarks and BODY/ FACE / HAND status to render.
+                frame = pose_detector.draw_landmarks(
+                    frame,
+                    landmark_color=(0, 255, 255),
+                    connection_color=(255, 255, 255)
+                )
+
                 cv2.putText(
                     frame,
                     "Step into the camera frame",
