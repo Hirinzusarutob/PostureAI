@@ -79,15 +79,45 @@ class PoseDetector:
             frame: Original frame (unchanged)
             results: MediaPipe pose results
         """
-        # Convert BGR to RGB for MediaPipe
+        # Convert BGR to RGB for MediaPipe. Keep the original frame untouched
+        # for display and exercise analysis.
         rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
         rgb_frame.flags.writeable = False
 
-        # Run the dedicated body-pose model on the webcam frame.
+        # Primary pass: normal camera image.
         self.results = self.pose.process(rgb_frame)
 
+        # Recovery pass: laptop webcams often produce dim, low-contrast images.
+        # If the first pass misses the person, improve local contrast and retry
+        # the same frame. This does not fabricate landmarks; MediaPipe must
+        # still detect a real pose before the exercise analyzers are called.
+        if not getattr(self.results, "pose_landmarks", None):
+            try:
+                ycrcb = cv2.cvtColor(frame, cv2.COLOR_BGR2YCrCb)
+                y_channel, cr_channel, cb_channel = cv2.split(ycrcb)
+                clahe = cv2.createCLAHE(
+                    clipLimit=2.0,
+                    tileGridSize=(8, 8)
+                )
+                enhanced_y = clahe.apply(y_channel)
+                enhanced_frame = cv2.cvtColor(
+                    cv2.merge((enhanced_y, cr_channel, cb_channel)),
+                    cv2.COLOR_YCrCb2BGR
+                )
+                enhanced_rgb = cv2.cvtColor(
+                    enhanced_frame,
+                    cv2.COLOR_BGR2RGB
+                )
+                enhanced_rgb.flags.writeable = False
+                retry_results = self.pose.process(enhanced_rgb)
+                if getattr(retry_results, "pose_landmarks", None):
+                    self.results = retry_results
+            except (cv2.error, ValueError):
+                # Keep the primary result if enhancement is unavailable.
+                pass
+
         # Keep the existing 33-point pose API unchanged for exercise analyzers.
-        if self.results.pose_landmarks:
+        if getattr(self.results, "pose_landmarks", None):
             self.landmarks = self.results.pose_landmarks.landmark
         else:
             self.landmarks = None
