@@ -155,9 +155,9 @@ class PoseDetector:
             cv2.circle(frame, point, 8, (255, 255, 255), thickness=1, lineType=cv2.LINE_AA)
 
         # Face mesh: Holistic supplies up to 468 facial landmarks.
-        # Draw facial contours (not the dense full tessellation) to keep
-        # the browser stream readable and reduce server-side rendering cost.
+        # Draw contours and selected facial detail connections.
         face_landmarks = getattr(self.results, "face_landmarks", None)
+        face_count = len(face_landmarks.landmark) if face_landmarks else 0
         if face_landmarks:
             face_points = []
             for lm in face_landmarks.landmark:
@@ -165,31 +165,34 @@ class PoseDetector:
                 py = max(0, min(h - 1, int(round(lm.y * h))))
                 face_points.append((px, py))
 
-            for start_idx, end_idx in self.mp_face_mesh.FACEMESH_CONTOURS:
+            face_connections = set(self.mp_face_mesh.FACEMESH_CONTOURS)
+            face_connections.update(self.mp_face_mesh.FACEMESH_IRISES)
+            for start_idx, end_idx in face_connections:
                 if start_idx < len(face_points) and end_idx < len(face_points):
-                    cv2.line(
-                        frame, face_points[start_idx], face_points[end_idx],
-                        (255, 255, 0), 1, cv2.LINE_AA
-                    )
+                    cv2.line(frame, face_points[start_idx], face_points[end_idx],
+                             (255, 255, 0), 1, cv2.LINE_AA)
 
-        # Extra hand joints: 21 landmarks per hand (42 total), including
-        # finger tips and knuckles. These are supplied by MediaPipe Holistic.
+            # Highlight eyes, nose and mouth anchor points.
+            for idx in (1, 4, 33, 133, 263, 362, 61, 291, 199):
+                if idx < len(face_points):
+                    cv2.circle(frame, face_points[idx], 2, (0, 255, 255), -1, cv2.LINE_AA)
+
+        # Draw both 21-point hand skeletons and count detected hand landmarks.
         hand_connections = self.mp_holistic.HAND_CONNECTIONS
-        for hand_landmarks in (
-            getattr(self.results, "left_hand_landmarks", None),
-            getattr(self.results, "right_hand_landmarks", None)
-        ):
+        hand_count = 0
+        left_hand = getattr(self.results, "left_hand_landmarks", None)
+        right_hand = getattr(self.results, "right_hand_landmarks", None)
+
+        for hand_landmarks in (left_hand, right_hand):
             if not hand_landmarks:
                 continue
 
             hand_points = []
             for lm in hand_landmarks.landmark:
-                if float(getattr(lm, "visibility", 1.0)) < 0.05:
-                    hand_points.append(None)
-                    continue
                 px = max(0, min(w - 1, int(round(lm.x * w))))
                 py = max(0, min(h - 1, int(round(lm.y * h))))
                 hand_points.append((px, py))
+            hand_count += len(hand_points)
 
             for start_idx, end_idx in hand_connections:
                 if hand_points[start_idx] is not None and hand_points[end_idx] is not None:
@@ -197,9 +200,25 @@ class PoseDetector:
                              (255, 180, 0), 2, cv2.LINE_AA)
 
             for point in hand_points:
-                if point is not None:
-                    cv2.circle(frame, point, 4, (0, 220, 255), -1, cv2.LINE_AA)
-                    cv2.circle(frame, point, 6, (255, 255, 255), 1, cv2.LINE_AA)
+                cv2.circle(frame, point, 4, (0, 220, 255), -1, cv2.LINE_AA)
+                cv2.circle(frame, point, 6, (255, 255, 255), 1, cv2.LINE_AA)
+
+        # Live diagnostics make it clear which model branches are detecting.
+        body_count = len(points)
+        face_status = "FACE " + str(face_count)
+        left_status = "L-HAND " + ("21" if left_hand else "0")
+        right_status = "R-HAND " + ("21" if right_hand else "0")
+        diagnostics = [
+            ("BODY " + str(body_count) + "/33", (0, 255, 0) if body_count >= 20 else (0, 165, 255)),
+            (face_status, (0, 255, 0) if face_count else (0, 165, 255)),
+            (left_status, (0, 255, 0) if left_hand else (0, 165, 255)),
+            (right_status, (0, 255, 0) if right_hand else (0, 165, 255))
+        ]
+
+        cv2.rectangle(frame, (8, 8), (205, 112), (20, 20, 20), -1)
+        for row, (label, color) in enumerate(diagnostics):
+            cv2.putText(frame, label, (16, 31 + row * 24),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.52, color, 2, cv2.LINE_AA)
 
         return frame
 
