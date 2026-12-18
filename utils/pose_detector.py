@@ -91,12 +91,23 @@ class PoseDetector:
             if self.consecutive_pose_misses % 3 == 0:
                 try:
                     height, width = frame.shape[:2]
-                    enlarged = cv2.resize(
-                        frame,
-                        (int(width * 1.5), int(height * 1.5)),
-                        interpolation=cv2.INTER_CUBIC
+
+                    # Focused recovery: run a second inference on a gently
+                    # cropped central region. This makes a person who appears
+                    # small in the wide webcam view occupy more of the model
+                    # input. The primary full-frame pass above is always kept.
+                    margin_x = int(width * 0.075)
+                    margin_y = int(height * 0.075)
+                    crop_x1 = margin_x
+                    crop_y1 = margin_y
+                    crop_x2 = width - margin_x
+                    crop_y2 = height - margin_y
+                    focused = frame[crop_y1:crop_y2, crop_x1:crop_x2]
+                    focused = cv2.resize(
+                        focused, (width, height), interpolation=cv2.INTER_CUBIC
                     )
-                    ycrcb = cv2.cvtColor(enlarged, cv2.COLOR_BGR2YCrCb)
+
+                    ycrcb = cv2.cvtColor(focused, cv2.COLOR_BGR2YCrCb)
                     y_channel, cr_channel, cb_channel = cv2.split(ycrcb)
                     clahe = cv2.createCLAHE(clipLimit=2.5, tileGridSize=(8, 8))
                     enhanced = cv2.cvtColor(
@@ -106,7 +117,13 @@ class PoseDetector:
                     recovery_rgb = cv2.cvtColor(enhanced, cv2.COLOR_BGR2RGB)
                     recovery_rgb.flags.writeable = False
                     recovery_results = self.pose.process(recovery_rgb)
+
                     if getattr(recovery_results, "pose_landmarks", None):
+                        # Convert crop-relative normalized coordinates back
+                        # into the original full-frame coordinate system.
+                        for lm in recovery_results.pose_landmarks.landmark:
+                            lm.x = (crop_x1 + lm.x * (crop_x2 - crop_x1)) / width
+                            lm.y = (crop_y1 + lm.y * (crop_y2 - crop_y1)) / height
                         self.results = recovery_results
                         self.consecutive_pose_misses = 0
                 except (cv2.error, ValueError):
