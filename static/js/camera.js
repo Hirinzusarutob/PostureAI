@@ -38,7 +38,9 @@
 
     const FRAME_INTERVAL = 650;
     const FRAME_REQUEST_TIMEOUT = 18000;
-    // Match the server inference width so large webcam frames are not uploaded\n    // only to be resized again on the server.\n    let MAX_FRAME_WIDTH = 640;
+    // Match the server inference width so large webcam frames are not uploaded
+    // only to be resized again on the server.
+    let MAX_FRAME_WIDTH = 640;
     const MIN_FRAME_WIDTH = 320;
     const MAX_RETRY_DELAY = 8000;
     let retryDelay = FRAME_INTERVAL;
