@@ -793,7 +793,7 @@ def initialize_pose():
                 "status": "success",
                 "message": "MediaPipe Pose is ready.",
                 "model": "MediaPipe Pose",
-                "model_complexity": detector.pose is not None
+                "model_loaded": True
             })
     except Exception:
         app.logger.exception("Could not initialize MediaPipe Pose.")
