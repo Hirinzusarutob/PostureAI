@@ -116,30 +116,30 @@ class PoseDetector:
         h, w = frame.shape[:2]
         pose_landmarks = getattr(self.results, "pose_landmarks", None)
         landmarks = pose_landmarks.landmark if pose_landmarks else []
-        visibility_threshold = 0.15
         points = {}
 
+        # If MediaPipe returns a pose, render its complete 33-point skeleton.
+        # Low visibility often means an occluded joint, not a missing joint;
+        # suppressing those points makes the skeleton appear broken or vanish.
         for index, landmark in enumerate(landmarks):
-            visibility = float(getattr(landmark, "visibility", 1.0))
-
-            # MediaPipe Pose may leave the optional presence field at its
-            # protobuf default (0.0). Filtering on that value can hide every
-            # joint even when the pose and visibility scores are valid.
-            # Use visibility as the sole confidence gate for rendering.
-            if visibility < visibility_threshold:
+            try:
+                nx = float(landmark.x)
+                ny = float(landmark.y)
+            except (TypeError, ValueError, AttributeError):
                 continue
 
-            x = int(round(landmark.x * w))
-            y = int(round(landmark.y * h))
-
-            # Ignore points far outside the image, but clamp slightly
-            # out-of-frame coordinates to keep edge joints visible.
-            if x < -w * 0.1 or x > w * 1.1 or y < -h * 0.1 or y > h * 1.1:
+            if not np.isfinite(nx) or not np.isfinite(ny):
                 continue
 
-            x = max(0, min(w - 1, x))
-            y = max(0, min(h - 1, y))
+            # Keep plausible inferred joints and clamp them to the image edge.
+            if nx < -0.5 or nx > 1.5 or ny < -0.5 or ny > 1.5:
+                continue
+
+            x = max(0, min(w - 1, int(round(nx * w))))
+            y = max(0, min(h - 1, int(round(ny * h))))
             points[index] = (x, y)
+
+        self.last_drawn_joint_count = len(points)
 
         if draw_connections:
             for start_idx, end_idx in self.mp_pose.POSE_CONNECTIONS:
@@ -149,14 +149,14 @@ class PoseDetector:
                         points[start_idx],
                         points[end_idx],
                         connection_color,
-                        thickness=4,
+                        thickness=5,
                         lineType=cv2.LINE_AA
                     )
 
         # Draw all visible pose points.
         for point in points.values():
-            cv2.circle(frame, point, 6, landmark_color, thickness=-1, lineType=cv2.LINE_AA)
-            cv2.circle(frame, point, 8, (255, 255, 255), thickness=1, lineType=cv2.LINE_AA)
+            cv2.circle(frame, point, 8, landmark_color, thickness=-1, lineType=cv2.LINE_AA)
+            cv2.circle(frame, point, 11, (255, 255, 255), thickness=2, lineType=cv2.LINE_AA)
 
         # Face and hand landmarks are optional; the dedicated body Pose
         # pipeline prioritizes reliable full-body joints and exercise tracking.
