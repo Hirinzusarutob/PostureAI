@@ -19,7 +19,7 @@ class PoseDetector:
     """
 
     def __init__(self,
-                 static_image_mode=False,
+                 static_image_mode=True,
                  model_complexity=MODEL_COMPLEXITY,
                  smooth_landmarks=True,
                  enable_segmentation=False,
@@ -72,75 +72,28 @@ class PoseDetector:
 
     def detect_pose(self, frame):
         """
-        Detect a real human pose from the original camera frame.
-
-        After repeated misses, retry an enlarged, contrast-enhanced full frame.
-        Coordinates stay normalized, so they remain valid on the original frame.
+        Run one independent MediaPipe Pose inference on each uploaded webcam
+        frame. Browser uploads are intermittent JPEG snapshots, not a
+        continuous camera stream, so static-image mode avoids relying on
+        tracking state between requests.
         """
-        rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-        rgb_frame.flags.writeable = False
-        primary_results = self.pose.process(rgb_frame)
-        self.results = primary_results
+        try:
+            rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+            rgb_frame = np.ascontiguousarray(rgb_frame)
+            rgb_frame.flags.writeable = False
+            self.results = self.pose.process(rgb_frame)
+        except Exception:
+            self.results = None
+            self.landmarks = None
+            raise
 
-        if getattr(primary_results, "pose_landmarks", None):
+        pose_landmarks = getattr(self.results, "pose_landmarks", None)
+        if pose_landmarks and len(pose_landmarks.landmark) >= 33:
+            self.landmarks = pose_landmarks.landmark
             self.consecutive_pose_misses = 0
         else:
-            self.consecutive_pose_misses += 1
-
-            # Recovery inference every second miss. Try multiple genuine
-            # image views, but never manufacture landmarks.
-            if self.consecutive_pose_misses % 2 == 0:
-                try:
-                    height, width = frame.shape[:2]
-                    margin_x = int(width * 0.04)
-                    margin_y = int(height * 0.04)
-                    x1, y1 = margin_x, margin_y
-                    x2, y2 = width - margin_x, height - margin_y
-
-                    focused = frame[y1:y2, x1:x2]
-                    focused = cv2.resize(
-                        focused, (width, height), interpolation=cv2.INTER_CUBIC
-                    )
-
-                    ycrcb = cv2.cvtColor(focused, cv2.COLOR_BGR2YCrCb)
-                    y_channel, cr_channel, cb_channel = cv2.split(ycrcb)
-                    clahe = cv2.createCLAHE(clipLimit=2.5, tileGridSize=(8, 8))
-                    enhanced = cv2.cvtColor(
-                        cv2.merge((clahe.apply(y_channel), cr_channel, cb_channel)),
-                        cv2.COLOR_YCrCb2BGR
-                    )
-
-                    # View A: enlarged, contrast-enhanced image.
-                    recovery_rgb = cv2.cvtColor(enhanced, cv2.COLOR_BGR2RGB)
-                    recovery_rgb.flags.writeable = False
-                    recovery_results = self.pose.process(recovery_rgb)
-
-                    # View B: mirrored image can help with unusual camera
-                    # orientation. If detected, flip normalized x back.
-                    if not getattr(recovery_results, "pose_landmarks", None):
-                        mirrored = cv2.flip(enhanced, 1)
-                        mirrored_rgb = cv2.cvtColor(mirrored, cv2.COLOR_BGR2RGB)
-                        mirrored_rgb.flags.writeable = False
-                        recovery_results = self.pose.process(mirrored_rgb)
-                        if getattr(recovery_results, "pose_landmarks", None):
-                            for lm in recovery_results.pose_landmarks.landmark:
-                                lm.x = 1.0 - lm.x
-
-                    if getattr(recovery_results, "pose_landmarks", None):
-                        # Map focused-view coordinates into the original image.
-                        for lm in recovery_results.pose_landmarks.landmark:
-                            lm.x = (x1 + lm.x * (x2 - x1)) / width
-                            lm.y = (y1 + lm.y * (y2 - y1)) / height
-                        self.results = recovery_results
-                        self.consecutive_pose_misses = 0
-                except (cv2.error, ValueError):
-                    # Preserve the primary result if any recovery step fails.
-                    pass
-
-        if getattr(self.results, "pose_landmarks", None):
-            self.landmarks = self.results.pose_landmarks.landmark
-        else:
             self.landmarks = None
+            self.consecutive_pose_misses += 1
 
         return frame, self.results
 
