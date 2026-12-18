@@ -803,6 +803,62 @@ def initialize_pose():
         }), 503
 
 
+@app.route('/camera_landmarks', methods=['POST'])
+@login_required
+def camera_landmarks():
+    """Score browser-side MediaPipe landmarks without uploading camera images."""
+    global latest_analysis, camera_last_seen
+
+    user_id = g.current_user["id"]
+    if not ensure_camera_owner(user_id):
+        return jsonify({"status": "error", "message": "Camera workspace is in use."}), 409
+
+    payload = request.get_json(silent=True) or {}
+    points = payload.get("landmarks")
+    if not isinstance(points, list) or len(points) < 33:
+        return jsonify({"status": "error", "message": "At least 33 pose landmarks are required."}), 400
+
+    landmarks = {}
+    try:
+        for index, point in enumerate(points[:33]):
+            if not isinstance(point, (list, tuple)) or len(point) < 4:
+                raise ValueError("Invalid landmark format.")
+            values = tuple(float(value) for value in point[:4])
+            if not all(np.isfinite(value) for value in values):
+                raise ValueError("Non-finite landmark value.")
+            landmarks[index] = values
+    except (TypeError, ValueError):
+        return jsonify({"status": "error", "message": "Invalid pose landmark values."}), 400
+
+    with _camera_state_lock:
+        if active_workout is not None and active_workout.get("user_id") != user_id:
+            return jsonify({"status": "error", "message": "The active workout belongs to another account."}), 409
+        exercise_name = current_exercise
+        workout_paused = bool(active_workout is not None and active_workout.get("paused", False))
+        camera_last_seen = time.monotonic()
+
+    try:
+        with _analyzer_lock:
+            if workout_paused:
+                analysis = dict(latest_analysis) if latest_analysis else {
+                    "angles": {}, "feedback": [], "rep_count": 0,
+                    "stage": "Paused", "is_correct": True,
+                    "form_score": 0, "hold_seconds": 0.0
+                }
+            else:
+                analyzer = analyzers.get(exercise_name, analyzers["squat"])
+                analysis = analyzer.analyze(landmarks)
+                analysis["analysis_method"] = "browser_mediapipe_landmarks"
+
+            with _camera_state_lock:
+                latest_analysis = analysis
+
+        return jsonify({"status": "success", "analysis_updated": True})
+    except Exception:
+        app.logger.exception("Browser-side pose landmark analysis failed.")
+        return jsonify({"status": "error", "message": "Exercise scoring is temporarily unavailable."}), 500
+
+
 @app.route('/camera_frame', methods=['POST'])
 @login_required
 def camera_frame():
@@ -1276,7 +1332,7 @@ def set_exercise():
 def get_analysis():
     # Keep pose-detector access serialized with the camera analysis thread.
     with _analyzer_lock:
-        pose_detected = bool(pose_detector and pose_detector.is_pose_detected())
+        pose_detected = bool(latest_analysis) or bool(pose_detector and pose_detector.is_pose_detected())
 
         with _camera_state_lock:
             if not ensure_camera_owner(g.current_user["id"]):
