@@ -50,12 +50,12 @@
     let renderedPoseLandmarks = null;
     let lastPoseTargetAt = 0;
     let lastPoseRenderAt = 0;
-    const POSE_SMOOTHING_TIME_MS = 55;
+    const POSE_SMOOTHING_TIME_MS = 38;
     const POSE_LOSS_GRACE_MS = 220;
     let lastLocalVideoTime = -1;
     let lastLocalInferenceAt = 0;
     // Keep the webcam preview rendering independently while limiting expensive pose inference to ~15 FPS.
-    const LOCAL_INFERENCE_INTERVAL_MS = 66;
+    const LOCAL_INFERENCE_INTERVAL_MS = 33;
     let lastLandmarkUploadAt = 0;
     let lastNoPoseUploadAt = 0;
     let lastTaskTimestamp = 0;
@@ -780,8 +780,8 @@
         }
 
         setStatus("Starting background AI pose engine...", "loading");
-        const workerURL = new URL("/static/js/pose-worker.js?v=worker-pose-1", window.location.origin);
-        const worker = new Worker(workerURL, { type: "module", name: "PostureAI-PoseWorker" });
+        const workerURL = new URL("/static/js/pose-worker.js?v=worker-pose-2", window.location.origin);
+        const worker = new Worker(workerURL, { type: "classic", name: "PostureAI-PoseWorker" });
         localPoseWorker = worker;
 
         await new Promise(function (resolve, reject) {
