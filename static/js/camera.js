@@ -36,13 +36,13 @@
     let previousObjectURL = null;
     let lastErrorMessage = "";
 
-    const FRAME_INTERVAL = 700;
-    const FRAME_REQUEST_TIMEOUT = 25000;
-    let MAX_FRAME_WIDTH = 960;
+    const FRAME_INTERVAL = 650;
+    const FRAME_REQUEST_TIMEOUT = 18000;
+    // Match the server inference width so large webcam frames are not uploaded\n    // only to be resized again on the server.\n    let MAX_FRAME_WIDTH = 640;
     const MIN_FRAME_WIDTH = 320;
     const MAX_RETRY_DELAY = 8000;
     let retryDelay = FRAME_INTERVAL;
-    const JPEG_QUALITY = 0.82;
+    const JPEG_QUALITY = 0.72;
 
     // Estimate webcam lighting from a sparse sample. This is advisory only:
     // never block frame upload because a room is dim or a camera is overexposed.
