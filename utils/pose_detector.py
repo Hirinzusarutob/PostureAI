@@ -27,14 +27,19 @@ class PoseDetector:
                  min_tracking_confidence=MIN_TRACKING_CONFIDENCE):
         """Initialize the PoseDetector with MediaPipe Pose."""
         self.mp_pose = mp.solutions.pose
+        self.mp_holistic = mp.solutions.holistic
         self.mp_drawing = mp.solutions.drawing_utils
         self.mp_drawing_styles = mp.solutions.drawing_styles
 
-        self.pose = self.mp_pose.Pose(
+        # Holistic provides the same 33 pose landmarks plus 21 landmarks
+        # for each hand and optional face landmarks in one model pipeline.
+        # Keep the Lite model for hosted CPU compatibility.
+        self.pose = self.mp_holistic.Holistic(
             static_image_mode=static_image_mode,
             model_complexity=model_complexity,
             smooth_landmarks=smooth_landmarks,
             enable_segmentation=enable_segmentation,
+            refine_face_landmarks=False,
             min_detection_confidence=min_detection_confidence,
             min_tracking_confidence=min_tracking_confidence
         )
@@ -77,10 +82,10 @@ class PoseDetector:
         rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
         rgb_frame.flags.writeable = False
 
-        # Process the frame
+        # Holistic processes pose and hands together.
         self.results = self.pose.process(rgb_frame)
 
-        # Extract landmarks if detected
+        # Keep the existing 33-point pose API unchanged for exercise analyzers.
         if self.results.pose_landmarks:
             self.landmarks = self.results.pose_landmarks.landmark
         else:
@@ -143,17 +148,39 @@ class PoseDetector:
                         lineType=cv2.LINE_AA
                     )
 
-        # Draw every detected landmark, including face, fingers, torso,
-        # knees, ankles and feet—not only the major body joints.
+        # Draw all visible pose points.
         for point in points.values():
-            cv2.circle(
-                frame, point, 6, landmark_color, thickness=-1,
-                lineType=cv2.LINE_AA
-            )
-            cv2.circle(
-                frame, point, 8, (255, 255, 255), thickness=1,
-                lineType=cv2.LINE_AA
-            )
+            cv2.circle(frame, point, 6, landmark_color, thickness=-1, lineType=cv2.LINE_AA)
+            cv2.circle(frame, point, 8, (255, 255, 255), thickness=1, lineType=cv2.LINE_AA)
+
+        # Extra hand joints: 21 landmarks per hand (42 total), including
+        # finger tips and knuckles. These are supplied by MediaPipe Holistic.
+        hand_connections = self.mp_holistic.HAND_CONNECTIONS
+        for hand_landmarks in (
+            getattr(self.results, "left_hand_landmarks", None),
+            getattr(self.results, "right_hand_landmarks", None)
+        ):
+            if not hand_landmarks:
+                continue
+
+            hand_points = []
+            for lm in hand_landmarks.landmark:
+                if float(getattr(lm, "visibility", 1.0)) < 0.05:
+                    hand_points.append(None)
+                    continue
+                px = max(0, min(w - 1, int(round(lm.x * w))))
+                py = max(0, min(h - 1, int(round(lm.y * h))))
+                hand_points.append((px, py))
+
+            for start_idx, end_idx in hand_connections:
+                if hand_points[start_idx] is not None and hand_points[end_idx] is not None:
+                    cv2.line(frame, hand_points[start_idx], hand_points[end_idx],
+                             (255, 180, 0), 2, cv2.LINE_AA)
+
+            for point in hand_points:
+                if point is not None:
+                    cv2.circle(frame, point, 4, (0, 220, 255), -1, cv2.LINE_AA)
+                    cv2.circle(frame, point, 6, (255, 255, 255), 1, cv2.LINE_AA)
 
         return frame
 
