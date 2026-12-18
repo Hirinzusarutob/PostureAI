@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: ["main", "master", "copilot/**"]
+    branches: ["main", "master", "copilot/**", "postureai-mediapipe-workout-fix"]
   pull_request:
     branches: ["main", "master"]
 
@@ -141,8 +141,8 @@ jobs:
         run: |
           python - <<'EOF'
           # Validate web_app.py has valid Python syntax without executing it.
-          # (web_app.py initialises the camera at module level, so we must not
-          # exec_module it in a headless / camera-less environment.)
+          # MediaPipe is initialized lazily by the authenticated camera-start route,
+          # but importing the full Flask app also connects database-backed modules.
           import ast, pathlib
           source = pathlib.Path("web_app.py").read_text()
           tree = ast.parse(source, filename="web_app.py")
