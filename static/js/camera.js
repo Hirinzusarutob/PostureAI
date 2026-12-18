@@ -10,6 +10,8 @@
 
     const video = document.getElementById("cameraVideo");
     const overlay = document.getElementById("cameraOverlay");
+    const poseCanvas = document.getElementById("cameraPoseCanvas");
+    const poseContext = poseCanvas ? poseCanvas.getContext("2d") : null;
     const startButton = document.getElementById("startCameraBtn");
     const stopButton = document.getElementById("stopCameraBtn");
     const placeholder = document.getElementById("cameraPlaceholder");
@@ -32,6 +34,14 @@
     let stalledVideoChecks = 0;
     let isCameraRunning = false;
     let isSendingFrame = false;
+    let isSendingLandmarks = false;
+    let localPoseLandmarker = null;
+    let localPoseEnabled = false;
+    let localPoseAnimationFrame = null;
+    let lastLocalVideoTime = -1;
+    let lastLandmarkUploadAt = 0;
+    let lastNoPoseUploadAt = 0;
+    let lastTaskTimestamp = 0;
     let activeRequestController = null;
     let sessionNumber = 0;
     window.postureAIMediaPipeReady = false;
@@ -138,6 +148,10 @@
         overlay.removeAttribute("src");
         overlay.hidden = true;
         overlay.style.display = "none";
+        if (poseCanvas && poseContext) {
+            poseContext.clearRect(0, 0, poseCanvas.width, poseCanvas.height);
+            poseCanvas.hidden = true;
+        }
         video.hidden = false;
         video.style.display = "block";
 
@@ -220,6 +234,7 @@
 
     function stopCamera() {
         sessionNumber++;
+        stopLocalPoseLoop();
         isCameraRunning = false;
         window.postureAIMediaPipeReady = false;
 
@@ -656,6 +671,215 @@
         });
     }
 
+    const POSE_CONNECTIONS = [
+        [0,1],[1,2],[2,3],[3,7],[0,4],[4,5],[5,6],[6,8],
+        [9,10],[11,12],[11,13],[13,15],[15,17],[15,19],[15,21],
+        [17,19],[12,14],[14,16],[16,18],[16,20],[16,22],[18,20],
+        [11,23],[12,24],[23,24],[23,25],[25,27],[27,29],[29,31],
+        [27,31],[24,26],[26,28],[28,30],[30,32],[28,32]
+    ];
+
+    function stopLocalPoseLoop() {
+        if (localPoseAnimationFrame !== null) {
+            cancelAnimationFrame(localPoseAnimationFrame);
+            localPoseAnimationFrame = null;
+        }
+        if (localPoseLandmarker) {
+            try { localPoseLandmarker.close(); } catch (ignored) {}
+            localPoseLandmarker = null;
+        }
+        localPoseEnabled = false;
+        isSendingLandmarks = false;
+        lastLocalVideoTime = -1;
+        if (poseCanvas && poseContext) {
+            poseContext.clearRect(0, 0, poseCanvas.width, poseCanvas.height);
+            poseCanvas.hidden = true;
+        }
+    }
+
+    async function initializeLocalPose(currentSession) {
+        setStatus("Loading fast browser-side MediaPipe model...", "loading");
+
+        const vision = await import(
+            "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/+esm"
+        );
+        const fileset = await vision.FilesetResolver.forVisionTasks(
+            "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
+        );
+        const modelAssetPath =
+            "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task";
+
+        let detector = null;
+        let gpuError = null;
+
+        try {
+            detector = await vision.PoseLandmarker.createFromOptions(fileset, {
+                baseOptions: { modelAssetPath: modelAssetPath, delegate: "GPU" },
+                runningMode: "VIDEO",
+                numPoses: 1,
+                minPoseDetectionConfidence: 0.45,
+                minPosePresenceConfidence: 0.45,
+                minTrackingConfidence: 0.45
+            });
+        } catch (error) {
+            gpuError = error;
+            console.warn("[PostureAI] GPU delegate unavailable; trying CPU.", error);
+        }
+
+        if (!detector) {
+            detector = await vision.PoseLandmarker.createFromOptions(fileset, {
+                baseOptions: { modelAssetPath: modelAssetPath, delegate: "CPU" },
+                runningMode: "VIDEO",
+                numPoses: 1,
+                minPoseDetectionConfidence: 0.45,
+                minPosePresenceConfidence: 0.45,
+                minTrackingConfidence: 0.45
+            });
+        }
+
+        if (!isCameraRunning || currentSession !== sessionNumber) {
+            detector.close();
+            return false;
+        }
+
+        localPoseLandmarker = detector;
+        localPoseEnabled = true;
+        window.postureAIMediaPipeReady = true;
+        return true;
+    }
+
+    function drawLocalPose(landmarks) {
+        if (!poseCanvas || !poseContext) return;
+
+        const width = video.videoWidth || 640;
+        const height = video.videoHeight || 480;
+        if (poseCanvas.width !== width || poseCanvas.height !== height) {
+            poseCanvas.width = width;
+            poseCanvas.height = height;
+        }
+
+        poseCanvas.hidden = false;
+        const ctx = poseContext;
+        ctx.clearRect(0, 0, width, height);
+        if (!landmarks) return;
+
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+        ctx.lineWidth = Math.max(3, width / 220);
+        ctx.strokeStyle = "rgba(255,255,255,0.96)";
+
+        POSE_CONNECTIONS.forEach(function (pair) {
+            const a = landmarks[pair[0]];
+            const b = landmarks[pair[1]];
+            if (!a || !b) return;
+            if ((a.visibility ?? 1) < 0.20 || (b.visibility ?? 1) < 0.20) return;
+            ctx.beginPath();
+            ctx.moveTo(a.x * width, a.y * height);
+            ctx.lineTo(b.x * width, b.y * height);
+            ctx.stroke();
+        });
+
+        landmarks.forEach(function (point) {
+            if (!point || (point.visibility ?? 1) < 0.20) return;
+            ctx.beginPath();
+            ctx.arc(
+                point.x * width,
+                point.y * height,
+                Math.max(4, width / 150),
+                0,
+                Math.PI * 2
+            );
+            ctx.fillStyle = "#18e68a";
+            ctx.fill();
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = "#ffffff";
+            ctx.stroke();
+        });
+    }
+
+    async function sendLocalLandmarks(landmarks, currentSession) {
+        const now = performance.now();
+        if (isSendingLandmarks || !getCsrfToken()) return;
+
+        if (!landmarks) {
+            if (now - lastNoPoseUploadAt < 600) return;
+            lastNoPoseUploadAt = now;
+        } else {
+            // Exercise scoring is much lighter than pose inference; 7-8 updates
+            // per second keep reps responsive without flooding the free server.
+            if (now - lastLandmarkUploadAt < 140) return;
+            lastLandmarkUploadAt = now;
+        }
+
+        isSendingLandmarks = true;
+        try {
+            const response = await fetch("/camera_landmarks", {
+                method: "POST",
+                credentials: "same-origin",
+                cache: "no-store",
+                headers: {
+                    "Content-Type": "application/json",
+                    "X-CSRFToken": getCsrfToken()
+                },
+                body: JSON.stringify(landmarks ? {
+                    landmarks: landmarks.map(function (point) {
+                        return [
+                            point.x,
+                            point.y,
+                            point.z || 0,
+                            point.visibility == null ? 1 : point.visibility
+                        ];
+                    })
+                } : { pose_detected: false })
+            });
+
+            if (!response.ok) {
+                if (response.status === 401 || response.status === 403 || response.status === 409) {
+                    setStatus("Camera workspace needs reconnecting. Reload the exercise page.", "error");
+                }
+            }
+        } catch (error) {
+            console.warn("[PostureAI] Landmark upload temporarily failed:", error);
+        } finally {
+            isSendingLandmarks = false;
+        }
+    }
+
+    function runLocalPoseLoop(currentSession) {
+        if (!isCameraRunning || currentSession !== sessionNumber || !localPoseLandmarker) {
+            return;
+        }
+
+        if (!document.hidden && video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA &&
+            video.currentTime !== lastLocalVideoTime) {
+            lastLocalVideoTime = video.currentTime;
+            try {
+                const timestamp = Math.max(performance.now(), lastTaskTimestamp + 1);
+                lastTaskTimestamp = timestamp;
+                const results = localPoseLandmarker.detectForVideo(video, timestamp);
+                const landmarks = results.poseLandmarks && results.poseLandmarks.length
+                    ? results.poseLandmarks[0]
+                    : null;
+
+                drawLocalPose(landmarks);
+                sendLocalLandmarks(landmarks, currentSession);
+
+                if (landmarks) {
+                    setStatus("Live AI skeleton running on your device - exercise scoring connected.", "live");
+                } else {
+                    setStatus("AI is running - keep your full body inside the camera frame.", "loading");
+                }
+            } catch (error) {
+                console.error("[PostureAI] Local pose inference failed:", error);
+                setStatus("Local AI tracking encountered an issue. Please restart the camera.", "error");
+            }
+        }
+
+        localPoseAnimationFrame = requestAnimationFrame(function () {
+            runLocalPoseLoop(currentSession);
+        });
+    }
+
     async function initializeMediaPipe(currentSession) {
         const controller = new AbortController();
         const timeout = setTimeout(function () {
@@ -850,30 +1074,40 @@
             startButton.disabled = true;
             stopButton.disabled = false;
 
-            // Keep the raw webcam visible while the server loads MediaPipe.
-            // The AI overlay replaces it only after the first processed JPEG arrives.
-            setStatus("Webcam connected - loading MediaPipe Pose on Render...", "loading");
+            // Keep the physical webcam visible and run pose inference locally.
+            // This removes the slow JPEG upload -> Render inference -> JPEG return loop.
+            setStatus("Webcam connected - loading on-device MediaPipe...", "loading");
             startCameraHealthMonitor(currentSession);
 
             try {
-                const mediaPipeReady = await initializeMediaPipe(currentSession);
-
-                if (!mediaPipeReady || !isCameraRunning ||
-                    currentSession !== sessionNumber) {
+                const localReady = await initializeLocalPose(currentSession);
+                if (!localReady || !isCameraRunning || currentSession !== sessionNumber) {
                     return;
                 }
 
-                setStatus("MediaPipe ready - AI posture tracking started.", "live");
-                scheduleNextFrame(currentSession);
-            } catch (mediaPipeError) {
-                window.postureAIMediaPipeReady = false;
-                console.error("[PostureAI Camera] MediaPipe initialization failed:", mediaPipeError);
-                if (isCameraRunning && currentSession === sessionNumber) {
-                    setStatus(
-                        "Webcam preview is live, but MediaPipe could not load: " +
-                        (mediaPipeError.message || "server initialization failed"),
-                        "error"
-                    );
+                setStatus("On-device MediaPipe ready - starting smooth skeleton tracking.", "live");
+                runLocalPoseLoop(currentSession);
+            } catch (localError) {
+                console.error("[PostureAI Camera] Browser MediaPipe failed; using server fallback.", localError);
+                stopLocalPoseLoop();
+
+                try {
+                    const serverReady = await initializeMediaPipe(currentSession);
+                    if (!serverReady || !isCameraRunning || currentSession !== sessionNumber) {
+                        return;
+                    }
+                    setStatus("Using Render fallback pose tracking.", "loading");
+                    scheduleNextFrame(currentSession);
+                } catch (serverError) {
+                    window.postureAIMediaPipeReady = false;
+                    console.error("[PostureAI Camera] Server MediaPipe fallback failed:", serverError);
+                    if (isCameraRunning && currentSession === sessionNumber) {
+                        setStatus(
+                            "Webcam preview is live, but AI could not load: " +
+                            (serverError.message || localError.message || "initialization failed"),
+                            "error"
+                        );
+                    }
                 }
             }
 
