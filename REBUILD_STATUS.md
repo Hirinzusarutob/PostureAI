@@ -24,6 +24,14 @@ Production branch: `main` (preserved)
 5. Add integration tests for authentication, account isolation, workouts, and camera APIs.
 6. Validate the deployment command, dependencies, and production environment before proposing a merge.
 
+## Completed in the rebuild branch
+
+- Added regression coverage for the 15-exercise registry, pose detector blank-frame behavior, account validation, workout ownership scoping, and all ten advanced analyzers' missing-landmark response contract.
+- Corrected CI setup order so Xvfb is installed before tests that require a virtual display.
+- Reduced browser camera uploads to a 640px maximum width and JPEG quality 0.72, matching the server's existing 640px inference input and reducing unnecessary upload/resize work.
+- Reduced the camera request timeout to 18 seconds while retaining automatic retry/backoff and the local webcam preview.
+- Removed an obsolete no-op assignment in the front-raise analyzer.
+
 ## MediaPipe compatibility
 
 The current implementation uses the legacy `mp.solutions` API. Keep `mediapipe==0.10.21` pinned until a complete migration to the MediaPipe Tasks API has been implemented and tested. Do not upgrade the package independently of the detector implementation.
