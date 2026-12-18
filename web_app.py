@@ -815,7 +815,15 @@ def camera_landmarks():
 
     payload = request.get_json(silent=True) or {}
     points = payload.get("landmarks")
-    if not isinstance(points, list) or len(points) < 33:
+    if not isinstance(points, list):
+        return jsonify({"status": "error", "message": "Pose landmarks must be a list."}), 400
+    if len(points) == 0:
+        with _camera_state_lock:
+            latest_analysis = {}
+            camera_last_seen = time.monotonic()
+        return jsonify({"status": "success", "pose_detected": False})
+
+    if len(points) < 33:
         return jsonify({"status": "error", "message": "At least 33 pose landmarks are required."}), 400
 
     landmarks = {}
