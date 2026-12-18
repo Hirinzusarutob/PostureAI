@@ -812,6 +812,9 @@ def camera_frame():
         )
 
     h, w = frame.shape[:2]
+    # Preserve the decoded camera image so a temporary MediaPipe/analyzer
+    # exception can still return a valid webcam frame to the browser.
+    original_frame = frame.copy()
 
     try:
         # MediaPipe and analyzers are shared resources.
@@ -989,10 +992,34 @@ def camera_frame():
     except Exception:
         app.logger.exception("Browser camera frame processing failed")
 
+        # Do not turn a temporary AI-processing failure into a broken webcam.
+        # Return the original browser frame as a valid JPEG so the local
+        # camera preview remains alive while the next frame retries analysis.
+        try:
+            fallback_ok, fallback_buffer = cv2.imencode(
+                ".jpg",
+                original_frame,
+                [cv2.IMWRITE_JPEG_QUALITY, 75]
+            )
+
+            if fallback_ok:
+                return Response(
+                    fallback_buffer.tobytes(),
+                    mimetype="image/jpeg",
+                    headers={
+                        "Cache-Control": "no-store, no-cache, must-revalidate",
+                        "Pragma": "no-cache",
+                        "X-PostureAI-Analysis": "temporarily-unavailable",
+                        "X-Content-Type-Options": "nosniff"
+                    }
+                )
+        except Exception:
+            app.logger.exception("Browser camera fallback frame encoding failed")
+
         return jsonify({
             "status": "error",
-            "message": "Posture analysis failed while processing this frame."
-        }), 500
+            "message": "Posture analysis is temporarily unavailable."
+        }), 503
 
 
 
