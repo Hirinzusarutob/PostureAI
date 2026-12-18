@@ -27,11 +27,16 @@ if not DATABASE_URL:
 def postgres_schema():
     schema_path = Path(__file__).resolve().parents[1] / "database_migration" / "postgres_schema.sql"
     schema = schema_path.read_text(encoding="utf-8-sig")
+    # Remove SQL comments line-by-line, then execute each DDL statement.
+    schema = "\\n".join(
+        line for line in schema.splitlines()
+        if not line.lstrip().startswith("--")
+    )
     sslmode = os.getenv("POSTUREAI_DB_SSLMODE", "require")
     with psycopg.connect(DATABASE_URL, sslmode=sslmode) as connection:
         for statement in schema.split(";"):
             statement = statement.strip()
-            if statement and not statement.startswith("--"):
+            if statement:
                 connection.execute(statement)
     yield
 
