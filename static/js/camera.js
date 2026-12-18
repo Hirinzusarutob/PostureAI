@@ -1118,8 +1118,22 @@
             } catch (localError) {
                 window.postureAIMediaPipeReady = false;
                 console.error("[PostureAI Camera] Local AI initialization failed:", localError);
+                if (poseWorker) {
+                    poseWorker.terminate();
+                    poseWorker = null;
+                }
+                workerReady = false;
                 if (isCameraRunning && currentSession === sessionNumber) {
-                    setStatus("Live camera is on, but local AI could not load: " + localError.message, "error");
+                    // Preserve the existing server-analysis path as a compatibility fallback.
+                    try {
+                        const serverReady = await initializeMediaPipe(currentSession);
+                        if (serverReady && isCameraRunning && currentSession === sessionNumber) {
+                            setStatus("Using compatibility cloud analysis. Local AI could not load.", "loading");
+                            scheduleNextFrame(currentSession);
+                        }
+                    } catch (serverError) {
+                        setStatus("Camera is live, but AI could not initialize: " + localError.message, "error");
+                    }
                 }
             }
 
