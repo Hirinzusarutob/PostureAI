@@ -21,7 +21,7 @@
     </style>
 
 <link rel="stylesheet" href="{{ url_for('static', filename='css/premium-ui.css') }}">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/camera.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/camera.css', v='adaptive-max-2') }}">
 
     <meta name="theme-color" content="#f3f6fb">
     <link rel="manifest" href="{{ url_for('static', filename='manifest.webmanifest') }}">
@@ -78,9 +78,18 @@
 
             <div class="video-wrapper" id="cameraWrapper">
 
+                <!-- Dedicated visible preview; the separate source video is reserved for AI frames. -->
+                <video
+                    id="cameraPreviewVideo"
+                    class="video-feed camera-preview"
+                    autoplay
+                    playsinline
+                    muted
+                ></video>
+
                 <video
                     id="cameraVideo"
-                    class="video-feed camera-preview"
+                    class="camera-analysis-source"
                     autoplay
                     playsinline
                     muted
@@ -92,6 +101,13 @@
                     alt="AI posture analysis overlay"
                     hidden
                 >
+
+                <canvas
+                    id="cameraPoseCanvas"
+                    class="camera-pose-canvas"
+                    aria-label="Live AI pose skeleton"
+                    hidden
+                ></canvas>
 
                 <div class="camera-placeholder" id="cameraPlaceholder">
                     <div class="camera-placeholder-icon">
@@ -280,7 +296,7 @@
     </div>
 
     <script src="{{ url_for('static', filename='js/main.js', v='workout-countdown-reset-1') }}"></script>
-    <script src="{{ url_for('static', filename='js/camera.js', v='mediapipe-lazy-init-workout-1') }}"></script>
+    <script src="{{ url_for('static', filename='js/camera.js', v='adaptive-max-4') }}"></script>
     <script>
         // Initialize exercise
         setExercise('{{ exercise }}');
