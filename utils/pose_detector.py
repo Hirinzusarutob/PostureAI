@@ -32,15 +32,15 @@ class PoseDetector:
         self.mp_drawing = mp.solutions.drawing_utils
         self.mp_drawing_styles = mp.solutions.drawing_styles
 
-        # Holistic provides the same 33 pose landmarks plus 21 landmarks
-        # for each hand and optional face landmarks in one model pipeline.
-        # Keep the Lite model for hosted CPU compatibility.
-        self.pose = self.mp_holistic.Holistic(
+        # Use the dedicated Pose solution as the primary webcam detector.
+        # Holistic also runs face and hand models and is substantially heavier
+        # on small hosted CPU instances. The dedicated Pose model is optimized
+        # for the 33 body joints required by every exercise analyzer.
+        self.pose = self.mp_pose.Pose(
             static_image_mode=static_image_mode,
             model_complexity=model_complexity,
             smooth_landmarks=smooth_landmarks,
             enable_segmentation=enable_segmentation,
-            refine_face_landmarks=False,
             min_detection_confidence=min_detection_confidence,
             min_tracking_confidence=min_tracking_confidence
         )
@@ -83,7 +83,7 @@ class PoseDetector:
         rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
         rgb_frame.flags.writeable = False
 
-        # Holistic processes pose and hands together.
+        # Run the dedicated body-pose model on the webcam frame.
         self.results = self.pose.process(rgb_frame)
 
         # Keep the existing 33-point pose API unchanged for exercise analyzers.
@@ -155,8 +155,8 @@ class PoseDetector:
             cv2.circle(frame, point, 6, landmark_color, thickness=-1, lineType=cv2.LINE_AA)
             cv2.circle(frame, point, 8, (255, 255, 255), thickness=1, lineType=cv2.LINE_AA)
 
-        # Face mesh: Holistic supplies up to 468 facial landmarks.
-        # Draw contours and selected facial detail connections.
+        # Face and hand landmarks are optional; the dedicated body Pose
+        # pipeline prioritizes reliable full-body joints and exercise tracking.
         face_landmarks = getattr(self.results, "face_landmarks", None)
         face_count = len(face_landmarks.landmark) if face_landmarks else 0
         if face_landmarks:
@@ -179,7 +179,7 @@ class PoseDetector:
                     cv2.circle(frame, face_points[idx], 2, (0, 255, 255), -1, cv2.LINE_AA)
 
         # Draw both 21-point hand skeletons and count detected hand landmarks.
-        hand_connections = self.mp_holistic.HAND_CONNECTIONS
+        hand_connections = getattr(self.mp_holistic, "HAND_CONNECTIONS", ())
         hand_count = 0
         left_hand = getattr(self.results, "left_hand_landmarks", None)
         right_hand = getattr(self.results, "right_hand_landmarks", None)
