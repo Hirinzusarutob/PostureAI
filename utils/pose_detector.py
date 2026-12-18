@@ -47,6 +47,8 @@ class PoseDetector:
 
         self.results = None
         self.landmarks = None
+        self.consecutive_pose_misses = 0
+        self.last_drawn_joint_count = 0
 
         # Landmark name mapping for easier access
         self.landmark_names = {
@@ -70,53 +72,47 @@ class PoseDetector:
 
     def detect_pose(self, frame):
         """
-        Detect pose landmarks in a frame.
+        Detect a real human pose from the original camera frame.
 
-        Args:
-            frame: BGR image from OpenCV
-
-        Returns:
-            frame: Original frame (unchanged)
-            results: MediaPipe pose results
+        After repeated misses, retry an enlarged, contrast-enhanced full frame.
+        Coordinates stay normalized, so they remain valid on the original frame.
         """
-        # Convert BGR to RGB for MediaPipe. Keep the original frame untouched
-        # for display and exercise analysis.
         rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
         rgb_frame.flags.writeable = False
+        primary_results = self.pose.process(rgb_frame)
+        self.results = primary_results
 
-        # Primary pass: normal camera image.
-        self.results = self.pose.process(rgb_frame)
+        if getattr(primary_results, "pose_landmarks", None):
+            self.consecutive_pose_misses = 0
+        else:
+            self.consecutive_pose_misses += 1
 
-        # Recovery pass: laptop webcams often produce dim, low-contrast images.
-        # If the first pass misses the person, improve local contrast and retry
-        # the same frame. This does not fabricate landmarks; MediaPipe must
-        # still detect a real pose before the exercise analyzers are called.
-        if not getattr(self.results, "pose_landmarks", None):
-            try:
-                ycrcb = cv2.cvtColor(frame, cv2.COLOR_BGR2YCrCb)
-                y_channel, cr_channel, cb_channel = cv2.split(ycrcb)
-                clahe = cv2.createCLAHE(
-                    clipLimit=2.0,
-                    tileGridSize=(8, 8)
-                )
-                enhanced_y = clahe.apply(y_channel)
-                enhanced_frame = cv2.cvtColor(
-                    cv2.merge((enhanced_y, cr_channel, cb_channel)),
-                    cv2.COLOR_YCrCb2BGR
-                )
-                enhanced_rgb = cv2.cvtColor(
-                    enhanced_frame,
-                    cv2.COLOR_BGR2RGB
-                )
-                enhanced_rgb.flags.writeable = False
-                retry_results = self.pose.process(enhanced_rgb)
-                if getattr(retry_results, "pose_landmarks", None):
-                    self.results = retry_results
-            except (cv2.error, ValueError):
-                # Keep the primary result if enhancement is unavailable.
-                pass
+            # A recovery inference every third miss balances robustness and CPU.
+            if self.consecutive_pose_misses % 3 == 0:
+                try:
+                    height, width = frame.shape[:2]
+                    enlarged = cv2.resize(
+                        frame,
+                        (int(width * 1.5), int(height * 1.5)),
+                        interpolation=cv2.INTER_CUBIC
+                    )
+                    ycrcb = cv2.cvtColor(enlarged, cv2.COLOR_BGR2YCrCb)
+                    y_channel, cr_channel, cb_channel = cv2.split(ycrcb)
+                    clahe = cv2.createCLAHE(clipLimit=2.5, tileGridSize=(8, 8))
+                    enhanced = cv2.cvtColor(
+                        cv2.merge((clahe.apply(y_channel), cr_channel, cb_channel)),
+                        cv2.COLOR_YCrCb2BGR
+                    )
+                    recovery_rgb = cv2.cvtColor(enhanced, cv2.COLOR_BGR2RGB)
+                    recovery_rgb.flags.writeable = False
+                    recovery_results = self.pose.process(recovery_rgb)
+                    if getattr(recovery_results, "pose_landmarks", None):
+                        self.results = recovery_results
+                        self.consecutive_pose_misses = 0
+                except (cv2.error, ValueError):
+                    # Never fabricate landmarks if recovery cannot run.
+                    pass
 
-        # Keep the existing 33-point pose API unchanged for exercise analyzers.
         if getattr(self.results, "pose_landmarks", None):
             self.landmarks = self.results.pose_landmarks.landmark
         else:
