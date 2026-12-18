@@ -1,6 +1,6 @@
 opencv-contrib-python>=4.8.0,<5.0
-# mediapipe 0.10.x >= 0.10.14 removed the legacy mp.solutions API.
-# This project uses mp.solutions.pose, so pin to the last compatible series.
+# Keep MediaPipe pinned to the locally verified Python 3.12-compatible release.
+# This project uses the legacy mp.solutions.pose API; do not upgrade blindly.
 mediapipe==0.10.21
 numpy>=1.24.0,<3.0
 pandas>=2.0.0,<4.0
