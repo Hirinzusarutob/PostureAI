@@ -1,4 +1,4 @@
-const CACHE_NAME = "postureai-static-v1";
+const CACHE_NAME = "postureai-static-v2";
 
 const STATIC_ASSETS = [
     "/static/css/style.css",
