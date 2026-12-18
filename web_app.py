@@ -398,6 +398,9 @@ analyzers.update({
 
 current_exercise = 'squat'
 latest_analysis = {}
+# None means the legacy server detector is still the active pose source.
+# A boolean is set when browser-side MediaPipe landmarks arrive.
+latest_pose_detected = None
 camera = None
 
 # Active workout session
@@ -812,7 +815,7 @@ def camera_frame():
     The browser owns the physical camera. Flask only receives image
     frames and performs MediaPipe posture analysis.
     """
-    global latest_analysis, camera_last_seen
+    global latest_analysis, latest_pose_detected, camera_last_seen
 
     user_id = g.current_user["id"]
 
@@ -889,6 +892,8 @@ def camera_frame():
             _camera_diag("mediapipe_inference_complete")
 
             pose_detected = detector.is_pose_detected()
+            with _camera_state_lock:
+                latest_pose_detected = bool(pose_detected)
             _camera_diag("pose_state_read", detected=pose_detected)
 
             # Draw the MediaPipe body skeleton immediately after detection.
@@ -1271,12 +1276,124 @@ def set_exercise():
 
 
 
+@app.route('/camera_landmarks', methods=['POST'])
+@login_required
+def camera_landmarks():
+    """
+    Receive normalized 33-point landmarks from browser-side MediaPipe.
+    The browser performs inference and draws the live skeleton locally;
+    Flask keeps the existing exercise analyzers, rep counting and scoring.
+    """
+    global latest_analysis, latest_pose_detected
+
+    user_id = g.current_user["id"]
+
+    if not ensure_camera_owner(user_id):
+        return jsonify({
+            "status": "error",
+            "message": "The live exercise workspace is being used by another account."
+        }), 409
+
+    if request.content_length and request.content_length > 48 * 1024:
+        return jsonify({
+            "status": "error",
+            "message": "Landmark payload is too large."
+        }), 413
+
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return jsonify({
+            "status": "error",
+            "message": "A valid JSON landmark payload is required."
+        }), 400
+
+    raw_landmarks = payload.get("landmarks")
+    if not isinstance(raw_landmarks, list) or len(raw_landmarks) != 33:
+        return jsonify({
+            "status": "error",
+            "message": "Exactly 33 pose landmarks are required."
+        }), 400
+
+    landmark_map = {}
+    try:
+        for index, point in enumerate(raw_landmarks):
+            if not isinstance(point, (list, tuple)) or len(point) < 3:
+                raise ValueError("Invalid landmark format.")
+
+            x = float(point[0])
+            y = float(point[1])
+            z = float(point[2])
+            visibility = float(point[3]) if len(point) > 3 and point[3] is not None else 1.0
+
+            values = (x, y, z, visibility)
+            if not all(np.isfinite(value) for value in values):
+                raise ValueError("Non-finite landmark coordinates.")
+            if not (-0.5 <= x <= 1.5 and -0.5 <= y <= 1.5):
+                raise ValueError("Landmark coordinates are outside the accepted range.")
+            if not (-5.0 <= z <= 5.0 and 0.0 <= visibility <= 1.0):
+                raise ValueError("Landmark depth or visibility is outside the accepted range.")
+
+            landmark_map[index] = values
+    except (TypeError, ValueError, OverflowError):
+        return jsonify({
+            "status": "error",
+            "message": "The pose landmarks contain invalid coordinates."
+        }), 400
+
+    with _analyzer_lock:
+        with _camera_state_lock:
+            if camera_owner_id != user_id:
+                return jsonify({
+                    "status": "error",
+                    "message": "This account does not own the live exercise workspace."
+                }), 403
+
+            if (
+                active_workout is not None
+                and active_workout.get("user_id") != user_id
+            ):
+                return jsonify({
+                    "status": "error",
+                    "message": "The active workout belongs to another account."
+                }), 409
+
+            exercise_name = current_exercise
+            workout_paused = bool(
+                active_workout is not None
+                and active_workout.get("paused", False)
+            )
+            latest_pose_detected = True
+
+        if workout_paused:
+            return jsonify({
+                "status": "success",
+                "pose_detected": True,
+                "paused": True
+            })
+
+        analyzer = analyzers.get(exercise_name, analyzers["squat"])
+        analysis = analyzer.analyze(landmark_map)
+        analysis["analysis_method"] = "browser_mediapipe_landmarks"
+
+        with _camera_state_lock:
+            latest_analysis = analysis
+
+    return jsonify({
+        "status": "success",
+        "pose_detected": True,
+        "exercise": exercise_name
+    })
+
+
 @app.route('/get_analysis')
 @login_required
 def get_analysis():
-    # Keep pose-detector access serialized with the camera analysis thread.
+    # Prefer browser-side pose state when the local pipeline has reported.
     with _analyzer_lock:
-        pose_detected = bool(pose_detector and pose_detector.is_pose_detected())
+        if latest_pose_detected is None:
+            pose_detected = bool(pose_detector and pose_detector.is_pose_detected())
+        else:
+            pose_detected = bool(latest_pose_detected)
 
         with _camera_state_lock:
             if not ensure_camera_owner(g.current_user["id"]):
