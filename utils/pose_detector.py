@@ -28,6 +28,7 @@ class PoseDetector:
         """Initialize the PoseDetector with MediaPipe Pose."""
         self.mp_pose = mp.solutions.pose
         self.mp_holistic = mp.solutions.holistic
+        self.mp_face_mesh = mp.solutions.face_mesh
         self.mp_drawing = mp.solutions.drawing_utils
         self.mp_drawing_styles = mp.solutions.drawing_styles
 
@@ -152,6 +153,24 @@ class PoseDetector:
         for point in points.values():
             cv2.circle(frame, point, 6, landmark_color, thickness=-1, lineType=cv2.LINE_AA)
             cv2.circle(frame, point, 8, (255, 255, 255), thickness=1, lineType=cv2.LINE_AA)
+
+        # Face mesh: Holistic supplies up to 468 facial landmarks.
+        # Draw facial contours (not the dense full tessellation) to keep
+        # the browser stream readable and reduce server-side rendering cost.
+        face_landmarks = getattr(self.results, "face_landmarks", None)
+        if face_landmarks:
+            face_points = []
+            for lm in face_landmarks.landmark:
+                px = max(0, min(w - 1, int(round(lm.x * w))))
+                py = max(0, min(h - 1, int(round(lm.y * h))))
+                face_points.append((px, py))
+
+            for start_idx, end_idx in self.mp_face_mesh.FACEMESH_CONTOURS:
+                if start_idx < len(face_points) and end_idx < len(face_points):
+                    cv2.line(
+                        frame, face_points[start_idx], face_points[end_idx],
+                        (255, 255, 0), 1, cv2.LINE_AA
+                    )
 
         # Extra hand joints: 21 landmarks per hand (42 total), including
         # finger tips and knuckles. These are supplied by MediaPipe Holistic.
