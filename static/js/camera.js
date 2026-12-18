@@ -806,7 +806,7 @@
 
     async function sendLandmarksForScoring(points, currentSession) {
         const now = performance.now();
-        if (landmarkPostInFlight || now - lastLandmarkPostAt < 180 ||
+        if (landmarkPostInFlight || now - lastLandmarkPostAt < 120 ||
             !isCameraRunning || currentSession !== sessionNumber) return;
         lastLandmarkPostAt = now;
         landmarkPostInFlight = true;
@@ -914,7 +914,7 @@
                     drawLiveSkeleton(points);
                     if (points.length >= 33) {
                         sendLandmarksForScoring(points, currentSession);
-                        setStatus("LIVE AI tracking • " + localAnalysisFps + " FPS • " + data.delegate, "live");
+                        setStatus("LIVE AI tracking • " + localAnalysisFps + " FPS • " + window.postureAIPerformance.delegate, "live");
                     } else {
                         setStatus("Camera live • move into view for full-body tracking", "loading");
                     }
