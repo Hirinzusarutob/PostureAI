@@ -865,7 +865,30 @@ def camera_landmarks():
             with _camera_state_lock:
                 latest_analysis = analysis
 
-        return jsonify({"status": "success", "analysis_updated": True})
+        feedback_data = []
+        for message, color in analysis.get("feedback", []):
+            if color == (0, 255, 0):
+                feedback_type = "correct"
+            elif color == (0, 0, 255):
+                feedback_type = "incorrect"
+            else:
+                feedback_type = "warning"
+            feedback_data.append({"message": message, "type": feedback_type})
+
+        dashboard_analysis = {
+            "rep_count": analysis.get("rep_count", 0),
+            "stage": analysis.get("stage", ""),
+            "is_correct": analysis.get("is_correct", True),
+            "form_score": analysis.get("form_score", 0),
+            "feedback": feedback_data,
+            "angles": {key: round(float(value), 1) for key, value in analysis.get("angles", {}).items()},
+            "hold_seconds": round(float(analysis.get("hold_seconds", 0) or 0), 1),
+            "exercise_type": exercise_name,
+            "pose_detected": True,
+            "workout_paused": workout_paused,
+            "analysis_method": analysis.get("analysis_method", "browser_mediapipe_landmarks")
+        }
+        return jsonify({"status": "success", "analysis": dashboard_analysis})
     except Exception:
         app.logger.exception("Browser-side pose landmark analysis failed.")
         return jsonify({"status": "error", "message": "Exercise scoring is temporarily unavailable."}), 500
