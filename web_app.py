@@ -819,8 +819,12 @@ def camera_landmarks():
         return jsonify({"status": "error", "message": "Pose landmarks must be a list."}), 400
     if len(points) == 0:
         with _camera_state_lock:
-            latest_analysis = {}
+            if active_workout is not None and active_workout.get("user_id") != user_id:
+                return jsonify({"status": "error", "message": "The active workout belongs to another account."}), 409
             camera_last_seen = time.monotonic()
+        with _analyzer_lock:
+            with _camera_state_lock:
+                latest_analysis = {}
         return jsonify({"status": "success", "pose_detected": False})
 
     if len(points) < 33:
