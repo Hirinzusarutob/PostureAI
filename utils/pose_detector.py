@@ -88,6 +88,26 @@ class PoseDetector:
             raise
 
         pose_landmarks = getattr(self.results, "pose_landmarks", None)
+
+        # Recovery pass for difficult webcam frames. Browser JPEG compression,
+        # dim rooms and mirrored camera feeds can cause a false no-pose result.
+        # Keep the normal path to one inference; retry only when it found no body.
+        if not pose_landmarks or len(pose_landmarks.landmark) < 33:
+            try:
+                recovery = cv2.flip(rgb_frame, 1)
+                recovery = cv2.convertScaleAbs(recovery, alpha=1.15, beta=8)
+                recovery = np.ascontiguousarray(recovery)
+                recovery.flags.writeable = False
+                retry_results = self.pose.process(recovery)
+                retry_landmarks = getattr(retry_results, "pose_landmarks", None)
+                if retry_landmarks and len(retry_landmarks.landmark) >= 33:
+                    self.results = retry_results
+                    pose_landmarks = retry_landmarks
+            except Exception:
+                # Preserve the primary result; a failed recovery must not
+                # interrupt the camera stream.
+                pass
+
         if pose_landmarks and len(pose_landmarks.landmark) >= 33:
             self.landmarks = pose_landmarks.landmark
             self.consecutive_pose_misses = 0
