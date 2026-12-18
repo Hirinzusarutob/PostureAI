@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: ["main", "master", "copilot/**"]
+    branches: ["main", "master", "copilot/**", "rebuild/postureai-v2"]
   pull_request:
     branches: ["main", "master"]
 
@@ -32,8 +32,11 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt
+          pip install -r requirements-dev.txt
           pip install flake8
+
+      - name: Regression tests
+        run: xvfb-run python -m pytest
 
       # ── Lint ─────────────────────────────────────────────────────────────
       - name: Lint with flake8
