@@ -1,6 +1,7 @@
 """Regression tests for the existing PostureAI feature foundation."""
 
 import numpy as np
+import pytest
 
 from config import SUPPORTED_EXERCISES
 from exercises.advanced_analyzers import ADVANCED_ANALYZERS
