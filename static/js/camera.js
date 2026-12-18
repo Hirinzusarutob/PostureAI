@@ -38,13 +38,14 @@
     let previousObjectURL = null;
     let lastErrorMessage = "";
 
-    const FRAME_INTERVAL = 700;
+    // Faster server-analysis cadence. Requests remain single-flight to protect Render CPU.
+    const FRAME_INTERVAL = 200;
     const FRAME_REQUEST_TIMEOUT = 90000;
-    let MAX_FRAME_WIDTH = 960;
+    let MAX_FRAME_WIDTH = 1280;
     const MIN_FRAME_WIDTH = 320;
     const MAX_RETRY_DELAY = 8000;
     let retryDelay = FRAME_INTERVAL;
-    const JPEG_QUALITY = 0.82;
+    const JPEG_QUALITY = 0.88;
 
     // Estimate webcam lighting from a sparse sample. This is advisory only:
     // never block frame upload because a room is dim or a camera is overexposed.
@@ -726,24 +727,33 @@
         setStatus("Requesting camera permission...", "loading");
 
         try {
-            // Start with conservative settings. Some integrated laptop
-            // webcams/Windows drivers report 720p support but fail to deliver
-            // frames at that mode. Fall back to VGA before using device defaults.
+            // Prefer a wide, high-resolution webcam feed at a smooth native
+            // frame rate. Fall back gracefully for cameras that cannot provide it.
             const cameraOptions = [
                 {
                     audio: false,
                     video: {
                         facingMode: { ideal: "user" },
-                        width: { ideal: 640 },
-                        height: { ideal: 480 },
-                        frameRate: { ideal: 15, max: 20 }
+                        width: { ideal: 1280 },
+                        height: { ideal: 720 },
+                        frameRate: { ideal: 30, max: 60 }
+                    }
+                },
+                {
+                    audio: false,
+                    video: {
+                        facingMode: { ideal: "user" },
+                        width: { ideal: 960 },
+                        height: { ideal: 540 },
+                        frameRate: { ideal: 30, max: 60 }
                     }
                 },
                 {
                     audio: false,
                     video: {
                         width: { ideal: 640 },
-                        height: { ideal: 480 }
+                        height: { ideal: 480 },
+                        frameRate: { ideal: 30, max: 60 }
                     }
                 },
                 {
