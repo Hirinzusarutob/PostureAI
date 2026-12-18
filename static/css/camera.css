@@ -31,6 +31,19 @@
     transform: scaleX(-1);
 }
 
+/* Local AI skeleton: drawn directly over the live webcam, not a delayed server image. */
+#liveSkeleton.camera-live-skeleton {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    pointer-events: none;
+    transform: scaleX(-1);
+}
+
 /* Server-generated AI skeleton and feedback overlay */
 #cameraOverlay.camera-analysis-overlay {
     position: absolute;
