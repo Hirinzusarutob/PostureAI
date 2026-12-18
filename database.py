@@ -20,9 +20,12 @@ def get_connection():
             "POSTUREAI_DATABASE_URL is not configured."
         )
 
+    # Keep TLS required by default in production. Disposable local/CI
+    # PostgreSQL services can explicitly opt out via POSTUREAI_DB_SSLMODE.
+    sslmode = os.getenv("POSTUREAI_DB_SSLMODE", "require").strip() or "require"
     return psycopg.connect(
         database_url,
         row_factory=dict_row,
         connect_timeout=15,
-        sslmode="require"
+        sslmode=sslmode
     )
