@@ -44,6 +44,38 @@
     let retryDelay = FRAME_INTERVAL;
     const JPEG_QUALITY = 0.82;
 
+    // Estimate webcam lighting from a sparse sample. This is advisory only:
+    // never block frame upload because a room is dim or a camera is overexposed.
+    function getLightingAdvice() {
+        try {
+            if (!captureCanvas.width || !captureCanvas.height || !captureContext) {
+                return "";
+            }
+            const pixels = captureContext.getImageData(
+                0, 0, captureCanvas.width, captureCanvas.height
+            ).data;
+            let total = 0;
+            let samples = 0;
+            for (let i = 0; i < pixels.length; i += 4 * 16) {
+                total += 0.2126 * pixels[i] +
+                         0.7152 * pixels[i + 1] +
+                         0.0722 * pixels[i + 2];
+                samples++;
+            }
+            if (!samples) return "";
+            const brightness = total / samples;
+            if (brightness < 48) {
+                return " Lighting is very low - turn on a room light and face it.";
+            }
+            if (brightness > 225) {
+                return " Image is overexposed - reduce direct light behind you.";
+            }
+        } catch (ignored) {
+            // Lighting diagnostics must never interrupt camera analysis.
+        }
+        return "";
+    }
+
     function getCsrfToken() {
         const element = document.querySelector(
             'meta[name="csrf-token"]'
@@ -321,6 +353,7 @@
                 width,
                 height
             );
+            const lightingAdvice = getLightingAdvice();
 
             const blob = await new Promise(function (resolve) {
                 captureCanvas.toBlob(
@@ -425,7 +458,10 @@
                 retryDelay = Math.min(MAX_RETRY_DELAY, Math.max(FRAME_INTERVAL, retryDelay * 2));
             } else if (poseState === "not-detected") {
                 retryDelay = FRAME_INTERVAL;
-                setStatus("AI is running - move fully into view so body joints can be detected.", "loading");
+                setStatus(
+                    "AI is running - stand 2-3 metres away and keep your full body, including feet, inside the frame." + lightingAdvice,
+                    "loading"
+                );
             } else if (poseState === "detected") {
                 retryDelay = FRAME_INTERVAL;
                 const detectedCount = Number.parseInt(jointCount || "0", 10);
