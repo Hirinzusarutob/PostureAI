@@ -12,6 +12,61 @@ const MODEL_URL = "https://storage.googleapis.com/mediapipe-models/pose_landmark
 let landmarker = null;
 let busy = false;
 let lastTimestamp = 0;
+let landmarkFilters = [];
+let lastPoseSeenAt = 0;
+
+// One Euro filtering: suppresses small landmark jitter while increasing
+// responsiveness automatically when a joint moves quickly.
+function smoothingAlpha(cutoff, deltaSeconds) {
+    const safeCutoff = Math.max(0.001, cutoff);
+    const tau = 1 / (2 * Math.PI * safeCutoff);
+    return 1 / (1 + tau / Math.max(0.001, deltaSeconds));
+}
+
+function filterCoordinate(value, state, key, timestampSeconds) {
+    if (!state[key]) {
+        state[key] = {
+            raw: value,
+            filtered: value,
+            derivative: 0,
+            timestamp: timestampSeconds
+        };
+        return value;
+    }
+
+    const point = state[key];
+    const dt = Math.max(0.001, Math.min(0.1, timestampSeconds - point.timestamp));
+    const rawDerivative = (value - point.raw) / dt;
+    const derivativeAlpha = smoothingAlpha(1.0, dt);
+    point.derivative += derivativeAlpha * (rawDerivative - point.derivative);
+
+    const adaptiveCutoff = 1.35 + 0.035 * Math.abs(point.derivative);
+    const alpha = smoothingAlpha(adaptiveCutoff, dt);
+    point.filtered += alpha * (value - point.filtered);
+    point.raw = value;
+    point.timestamp = timestampSeconds;
+    return point.filtered;
+}
+
+function smoothPose(rawLandmarks, timestampMs) {
+    const timestampSeconds = timestampMs / 1000;
+    if (!rawLandmarks || rawLandmarks.length < 33) {
+        if (timestampMs - lastPoseSeenAt > 650) landmarkFilters = [];
+        return [];
+    }
+
+    lastPoseSeenAt = timestampMs;
+    return rawLandmarks.map((point, index) => {
+        if (!landmarkFilters[index]) landmarkFilters[index] = {};
+        const state = landmarkFilters[index];
+        return [
+            filterCoordinate(point[0], state, "x", timestampSeconds),
+            filterCoordinate(point[1], state, "y", timestampSeconds),
+            filterCoordinate(point[2], state, "z", timestampSeconds),
+            point[3]
+        ];
+    });
+}
 
 async function initialize() {
     const vision = await import(TASKS_MODULE);
@@ -58,12 +113,13 @@ self.onmessage = async (event) => {
             const now = Math.max(performance.now(), lastTimestamp + 1);
             lastTimestamp = now;
             const result = landmarker.detectForVideo(bitmap, now);
-            const pose = result.landmarks && result.landmarks.length
+            const rawPose = result.landmarks && result.landmarks.length
                 ? result.landmarks[0].map((point) => [
                     point.x, point.y, point.z || 0,
                     point.visibility === undefined ? 1 : point.visibility
                 ])
                 : [];
+            const pose = smoothPose(rawPose, now);
             self.postMessage({ type: "pose", landmarks: pose, timestamp: now });
         } catch (error) {
             self.postMessage({
