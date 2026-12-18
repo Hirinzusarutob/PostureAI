@@ -42,6 +42,8 @@
     let lastLandmarkUploadAt = 0;
     let lastNoPoseUploadAt = 0;
     let lastTaskTimestamp = 0;
+    let lastLocalStatusAt = 0;
+    let lastLocalPoseSeen = null;
     let activeRequestController = null;
     let sessionNumber = 0;
     window.postureAIMediaPipeReady = false;
@@ -602,7 +604,7 @@
                     facingMode: { ideal: "user" },
                     width: { ideal: 640 },
                     height: { ideal: 480 },
-                    frameRate: { ideal: 15, max: 20 }
+                    frameRate: { ideal: 30, max: 30 }
                 }
             });
 
@@ -864,10 +866,17 @@
                 drawLocalPose(landmarks);
                 sendLocalLandmarks(landmarks, currentSession);
 
-                if (landmarks) {
-                    setStatus("Live AI skeleton running on your device - exercise scoring connected.", "live");
-                } else {
-                    setStatus("AI is running - keep your full body inside the camera frame.", "loading");
+                const poseSeen = Boolean(landmarks);
+                const statusNow = performance.now();
+                if (poseSeen !== lastLocalPoseSeen || statusNow - lastLocalStatusAt > 1800) {
+                    setStatus(
+                        poseSeen
+                            ? "Live AI skeleton running on your device - exercise scoring connected."
+                            : "AI is running - keep your full body inside the camera frame.",
+                        poseSeen ? "live" : "loading"
+                    );
+                    lastLocalPoseSeen = poseSeen;
+                    lastLocalStatusAt = statusNow;
                 }
             } catch (error) {
                 console.error("[PostureAI] Local pose inference failed:", error);
@@ -960,7 +969,7 @@
                         facingMode: { ideal: "user" },
                         width: { ideal: 640 },
                         height: { ideal: 480 },
-                        frameRate: { ideal: 15, max: 20 }
+                        frameRate: { ideal: 30, max: 30 }
                     }
                 },
                 {
