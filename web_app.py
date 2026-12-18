@@ -992,10 +992,42 @@ def camera_frame():
         # This runs after exercise analysis/feedback so those steps cannot cover
         # or omit the 33 body joints in the returned camera image.
         rendered_joint_count = 0
+        framing_status = "unknown"
         pose_landmarks = getattr(results, "pose_landmarks", None)
         if pose_detected and pose_landmarks:
             image_h, image_w = frame.shape[:2]
             body_points = {}
+
+            # Estimate whether the detected person fits inside the camera view.
+            # This uses real MediaPipe coordinates; it does not alter landmarks.
+            key_body_ids = (0, 11, 12, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32)
+            usable = [
+                pose_landmarks.landmark[i]
+                for i in key_body_ids
+                if i < len(pose_landmarks.landmark)
+                and np.isfinite(float(pose_landmarks.landmark[i].x))
+                and np.isfinite(float(pose_landmarks.landmark[i].y))
+            ]
+            if usable:
+                min_x = min(float(point.x) for point in usable)
+                max_x = max(float(point.x) for point in usable)
+                min_y = min(float(point.y) for point in usable)
+                max_y = max(float(point.y) for point in usable)
+                foot_points = [
+                    pose_landmarks.landmark[i]
+                    for i in (27, 28, 29, 30, 31, 32)
+                    if i < len(pose_landmarks.landmark)
+                ]
+                if min_x < 0.015 or max_x > 0.985:
+                    framing_status = "side-cut"
+                elif min_y < 0.015:
+                    framing_status = "top-cut"
+                elif foot_points and max(float(point.y) for point in foot_points) > 0.985:
+                    framing_status = "feet-cut"
+                elif (max_x - min_x) > 0.88 or (max_y - min_y) > 0.94:
+                    framing_status = "too-close"
+                else:
+                    framing_status = "good"
             for joint_index, joint in enumerate(pose_landmarks.landmark):
                 try:
                     joint_x = float(joint.x)
@@ -1055,7 +1087,8 @@ def camera_frame():
                 "X-Content-Type-Options": "nosniff",
                 "X-PostureAI-Analysis": "running",
                 "X-PostureAI-Pose": "detected" if pose_detected else "not-detected",
-                "X-PostureAI-Joints": str(rendered_joint_count)
+                "X-PostureAI-Joints": str(rendered_joint_count),
+                "X-PostureAI-Framing": framing_status
             }
         )
 
