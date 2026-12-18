@@ -36,10 +36,10 @@
     let previousObjectURL = null;
     let lastErrorMessage = "";
 
-    const FRAME_INTERVAL = 250;
+    const FRAME_INTERVAL = 500;
     const FRAME_REQUEST_TIMEOUT = 15000;
-    const MAX_FRAME_WIDTH = 960;
-    const JPEG_QUALITY = 0.82;
+    const MAX_FRAME_WIDTH = 640;
+    const JPEG_QUALITY = 0.72;
 
     function getCsrfToken() {
         const element = document.querySelector(
