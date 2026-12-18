@@ -39,6 +39,7 @@
     let lastErrorMessage = "";
     let lastFrameRoundTripMs = 0;
     let successfulFrameCount = 0;
+    let totalRoundTripMs = 0;
     let performanceWindowStartedAt = performance.now();
     window.postureAIPerformance = {
         analysisFps: 0,
@@ -496,10 +497,11 @@
 
             lastFrameRoundTripMs = performance.now() - frameStartedAt;
             successfulFrameCount++;
+            totalRoundTripMs += lastFrameRoundTripMs;
             const elapsedWindow = Math.max(1, (performance.now() - performanceWindowStartedAt) / 1000);
             window.postureAIPerformance = {
                 analysisFps: Number((successfulFrameCount / elapsedWindow).toFixed(2)),
-                averageRoundTripMs: Number((lastFrameRoundTripMs).toFixed(1)),
+                averageRoundTripMs: Number((totalRoundTripMs / successfulFrameCount).toFixed(1)),
                 lastRoundTripMs: Number((lastFrameRoundTripMs).toFixed(1)),
                 successfulFrames: successfulFrameCount
             };
@@ -508,6 +510,7 @@
             if (analysisState === "temporarily-unavailable") {
                 setStatus("Webcam active - AI processing failed on this frame; retrying...", "loading");
                 retryDelay = Math.min(MAX_RETRY_DELAY, Math.max(FRAME_INTERVAL, retryDelay * 2));
+                nextFrameDelay = retryDelay;
             } else if (poseState === "not-detected") {
                 retryDelay = FRAME_INTERVAL;
                 setStatus(
