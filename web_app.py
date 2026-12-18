@@ -379,7 +379,7 @@ def logout():
 
 
 # Existing analysis components
-pose_detector = PoseDetector()
+pose_detector = PoseDetector(static_image_mode=False)
 feedback_gen = FeedbackGenerator()
 
 analyzers = {
@@ -812,11 +812,14 @@ def camera_frame():
     # Keep server-side processing lightweight.
     height, width = frame.shape[:2]
 
-    if width > 960:
-        new_height = max(1, int(height * (960 / width)))
+    # Hosted CPU inference is optimized around a 640px input.
+    # Keep the original aspect ratio; MediaPipe still returns normalized
+    # landmarks that map correctly onto this resized frame.
+    if width > 640:
+        new_height = max(1, int(height * (640 / width)))
         frame = cv2.resize(
             frame,
-            (960, new_height),
+            (640, new_height),
             interpolation=cv2.INTER_AREA
         )
 
