@@ -557,12 +557,14 @@
 
         const previousStream = mediaStream;
         try {
+            // Use the same conservative settings as initial startup so
+            // recovery does not reintroduce the high-resolution driver issue.
             const replacementStream = await navigator.mediaDevices.getUserMedia({
                 audio: false,
                 video: {
                     facingMode: { ideal: "user" },
-                    width: { ideal: 1280 },
-                    height: { ideal: 720 },
+                    width: { ideal: 640 },
+                    height: { ideal: 480 },
                     frameRate: { ideal: 15, max: 20 }
                 }
             });
@@ -575,6 +577,7 @@
             mediaStream = replacementStream;
             video.srcObject = replacementStream;
             await video.play();
+            await waitForVideoReady(10000);
 
             if (previousStream && previousStream !== replacementStream) {
                 previousStream.getTracks().forEach(track => track.stop());
