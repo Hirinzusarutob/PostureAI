@@ -916,6 +916,7 @@
                         sendLandmarksForScoring(points, currentSession);
                         setStatus("LIVE AI tracking • " + localAnalysisFps + " FPS • " + window.postureAIPerformance.delegate, "live");
                     } else {
+                        sendLandmarksForScoring([], currentSession);
                         setStatus("Camera live • move into view for full-body tracking", "loading");
                     }
                     window.postureAIPerformance = {
