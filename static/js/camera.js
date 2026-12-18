@@ -397,6 +397,7 @@
 
             const analysisState = response.headers.get("X-PostureAI-Analysis");
             const poseState = response.headers.get("X-PostureAI-Pose");
+            const jointCount = response.headers.get("X-PostureAI-Joints");
             const resultBlob = await response.blob();
 
             if (
@@ -427,7 +428,13 @@
                 setStatus("AI is running - move fully into view so body joints can be detected.", "loading");
             } else if (poseState === "detected") {
                 retryDelay = FRAME_INTERVAL;
-                setStatus("AI tracking active - body joints detected.", "live");
+                const detectedCount = Number.parseInt(jointCount || "0", 10);
+                setStatus(
+                    Number.isFinite(detectedCount) && detectedCount > 0
+                        ? "AI tracking active - " + detectedCount + "/33 body joints drawn."
+                        : "AI tracking active - body detected; rendering joints...",
+                    "live"
+                );
             } else {
                 retryDelay = FRAME_INTERVAL;
                 setStatus("Camera active - waiting for AI tracking response...", "loading");
