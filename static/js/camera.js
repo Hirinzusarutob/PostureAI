@@ -759,6 +759,25 @@
         return true;
     }
 
+    function restoreLocalCameraPreview() {
+        // The local pipeline must always display the live webcam underneath
+        // the transparent skeleton canvas. The JPEG fallback may hide it.
+        video.hidden = false;
+        video.style.display = "block";
+        video.style.visibility = "visible";
+        video.style.opacity = "1";
+        video.style.zIndex = "1";
+
+        overlay.hidden = true;
+        overlay.style.display = "none";
+        if (poseCanvas) {
+            poseCanvas.hidden = false;
+            poseCanvas.style.display = "block";
+            poseCanvas.style.visibility = "visible";
+            poseCanvas.style.zIndex = "2";
+        }
+    }
+
     function drawLocalPose(landmarks) {
         if (!poseCanvas || !poseContext) return;
 
@@ -860,6 +879,8 @@
         if (!isCameraRunning || currentSession !== sessionNumber || !localPoseLandmarker) {
             return;
         }
+
+        restoreLocalCameraPreview();
 
         if (!document.hidden && video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA &&
             video.currentTime !== lastLocalVideoTime) {
