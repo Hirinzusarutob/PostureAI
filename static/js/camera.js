@@ -135,6 +135,9 @@
     function clearPreviousOverlay() {
         overlay.removeAttribute("src");
         overlay.hidden = true;
+        overlay.style.display = "none";
+        video.hidden = false;
+        video.style.display = "block";
 
         if (previousObjectURL) {
             URL.revokeObjectURL(previousObjectURL);
@@ -446,8 +449,14 @@
             const oldURL = previousObjectURL;
             previousObjectURL = newURL;
 
+            // The server response is the complete annotated camera frame.
+            // Show it as the primary feed rather than relying on two stacked
+            // video/image layers, which can be hidden by browser layout CSS.
             overlay.src = newURL;
             overlay.hidden = false;
+            overlay.style.display = "block";
+            video.hidden = true;
+            video.style.display = "none";
 
             if (oldURL) {
                 URL.revokeObjectURL(oldURL);
