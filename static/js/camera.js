@@ -922,7 +922,7 @@
                 return;
             }
             try {
-                poseWorker = new Worker("/static/js/pose-worker.js?v=browser-live-pose-2", { type: "module" });
+                poseWorker = new Worker("/static/js/pose-worker.js?v=browser-live-pose-3", { type: "module" });
             } catch (error) {
                 reject(error);
                 return;
