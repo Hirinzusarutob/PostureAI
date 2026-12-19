@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Admin Dashboard | KINORA</title>
+<title>Admin Dashboard | FITMITRA</title>
 <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
@@ -36,7 +36,7 @@ th{background:#f8fafc;color:#64748b;font-weight:700}
 .flash.error{background:#fee2e2;color:#991b1b}
 @media(max-width:650px){.admin-wrap{padding:14px;margin-top:90px}.metric{padding:16px}.metric strong{font-size:25px}}
 
-/* KINORA PRO — administrator command centre */
+/* FITMITRA PRO — administrator command centre */
 :root{--admin-forest:#173b2b;--admin-lime:#d9f27b;--admin-ink:#1a2b20;--admin-muted:#7a887d;--admin-line:#e6ece5}
 html,body{background:#fff!important;color:var(--admin-ink);font-family:Inter,system-ui,sans-serif}
 .navbar.scrolled{min-height:80px;padding:0 clamp(22px,5vw,78px);background:rgba(255,255,255,.97);border-bottom:1px solid var(--admin-line);box-shadow:0 3px 18px rgba(20,45,29,.025)}
@@ -75,6 +75,33 @@ tbody tr:hover td{background:#fbfcfa}
 .flash.error{border-color:#f4d9d4;background:#fff4f2;color:#a13e32}
 @media(max-width:700px){.admin-wrap{width:92%;margin:26px auto 50px}.admin-head{padding:23px;align-items:flex-start}.admin-tag{font-size:8px}.panel{padding:18px}.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.metric{padding:17px}.metric strong{font-size:27px}}
 
+/* FITMITRA admin experience */
+:root{--fm-ink:#20294c;--fm-muted:#81879b;--fm-line:#e9ebf3;--fm-coral:#ed6b61;--fm-violet:#5868c8}
+html,body{background:#f8f9fc!important;color:var(--fm-ink)}
+.navbar.scrolled{background:rgba(255,255,255,.96)!important;box-shadow:0 7px 24px rgba(35,45,90,.045)!important}
+.nav-brand{color:#20294c!important}
+.nav-brand .brand-icon{background:linear-gradient(145deg,#ff795e,#ed4f75)!important;color:#fff!important;box-shadow:0 8px 18px rgba(237,79,117,.2)}
+.admin-head{background:radial-gradient(circle at 92% 20%,rgba(255,255,255,.9),transparent 26%),linear-gradient(115deg,#fff4ee,#f2f3ff)!important;border-color:#f0e8e8!important;box-shadow:0 12px 32px rgba(42,49,94,.045)!important}
+.admin-head h1{color:#20294c!important}.admin-head h1 i{color:#ed7662!important}
+.admin-tag{background:#fff!important;border-color:#f2d9d1!important;color:#d66a58!important}
+.metric,.panel{box-shadow:0 8px 26px rgba(31,42,82,.045)!important;border-color:#e9ebf3!important}
+.metric:nth-child(3):after{background:#fff0ed}.metric:nth-child(4):after{background:#edf1ff}.metric:nth-child(5):after{background:#eaf8f1}
+.metric strong{color:#28345f!important}
+.admin-insight-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:18px 0 22px}
+.admin-insight{min-width:0;min-height:166px;padding:21px;border:1px solid #e9ebf3;border-radius:18px;background:#fff;box-shadow:0 8px 24px rgba(31,42,82,.04)}
+.insight-top{display:flex;align-items:center;justify-content:space-between;gap:10px;color:#9297a9;font-size:9px;font-weight:900;letter-spacing:1.2px}
+.insight-top i{display:grid;place-items:center;width:34px;height:34px;border-radius:11px;background:#fff0eb;color:#ed6b61;font-size:13px}
+.admin-insight>strong{display:block;margin:18px 0 5px;color:#27325b;font-size:27px;letter-spacing:-1px}
+.admin-insight>strong small{color:#a1a5b4;font-size:15px}
+.admin-insight p{margin:0;color:#81879b;font-size:11px;line-height:1.65}
+.admin-insight>a{display:inline-block;margin-top:15px;color:#e76557;font-size:11px;font-weight:800;text-decoration:none}
+.admin-insight>a:hover{text-decoration:underline}
+.engagement-track{height:7px;margin-top:17px;overflow:hidden;border-radius:99px;background:#f0f1f6}
+.engagement-track span{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#ed7662,#f2bd75)}
+.action{background:#27345f!important}.action:hover{background:#3b4b87!important}
+@media(max-width:800px){.admin-insight-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.admin-insight-grid{grid-template-columns:1fr}.admin-insight{min-height:145px}}
+
 </style>
 
 <link rel="stylesheet" href="{{ url_for('static', filename='css/premium-ui.css') }}">
@@ -88,7 +115,7 @@ tbody tr:hover td{background:#fbfcfa}
 </head>
 <body>
 <nav class="navbar scrolled">
-<div class="nav-brand"><div class="brand-icon"><i class="fas fa-dumbbell"></i></div><span>KINORA</span></div>
+<div class="nav-brand"><div class="brand-icon"><i class="fas fa-dumbbell"></i></div><span>FITMITRA</span></div>
 <div class="nav-links">
 <a href="{{ url_for('admin_dashboard') }}" class="nav-link">Dashboard</a>
 <a href="{{ url_for('analytics_page') }}" class="nav-link">Analytics</a>
@@ -113,6 +140,26 @@ tbody tr:hover td{background:#fbfcfa}
 <article class="metric"><span>Total Workouts</span><strong>{{ totals.total_workouts }}</strong></article>
 <article class="metric"><span>Total Repetitions</span><strong>{{ totals.total_reps }}</strong></article>
 <article class="metric"><span>Average Form Score</span><strong>{{ "%.1f"|format(totals.average_form_score) }}%</strong></article>
+</section>
+<section class="admin-insight-grid" aria-label="Platform overview and shortcuts">
+    <article class="admin-insight active-insight">
+        <div class="insight-top"><span>STUDENT ENGAGEMENT</span><i class="fas fa-users"></i></div>
+        <strong>{{ active_students }} <small>/ {{ students|length }}</small></strong>
+        <p>Active student accounts</p>
+        <div class="engagement-track"><span style="width:{% if students|length %}{{ (active_students / students|length * 100)|round(1) }}{% else %}0{% endif %}%"></span></div>
+    </article>
+    <article class="admin-insight">
+        <div class="insight-top"><span>TRAINING ACTIVITY</span><i class="fas fa-dumbbell"></i></div>
+        <strong>{{ totals.total_workouts }}</strong>
+        <p>Workout sessions recorded across the platform.</p>
+        <a href="{{ url_for('analytics_page') }}">Open platform analytics <i class="fas fa-arrow-right"></i></a>
+    </article>
+    <article class="admin-insight">
+        <div class="insight-top"><span>ADMIN QUICK ACTION</span><i class="fas fa-user-plus"></i></div>
+        <strong>Grow your community</strong>
+        <p>Create and manage student access from one place.</p>
+        <a href="{{ url_for('admin_create_student') }}">Create a student account <i class="fas fa-arrow-right"></i></a>
+    </article>
 </section>
 <section class="panel">
 <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:18px">
@@ -156,10 +203,10 @@ if ("serviceWorker" in navigator) {
     window.addEventListener("load", function () {
         navigator.serviceWorker.register("/service-worker.js")
             .then(function (registration) {
-                console.log("KINORA service worker registered:", registration.scope);
+                console.log("FITMITRA service worker registered:", registration.scope);
             })
             .catch(function (error) {
-                console.warn("KINORA service worker registration failed:", error);
+                console.warn("FITMITRA service worker registration failed:", error);
             });
     });
 }
