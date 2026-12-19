@@ -1,0 +1,116 @@
+/* FITMITRA dashboard redesign — distinct workspace layout, responsive and data-preserving */
+:root{--fm-ink:#20243b;--fm-muted:#85899d;--fm-line:#ececf3;--fm-coral:#f07863;--fm-violet:#655bd7;--fm-lime:#d9f27b}
+body.fm-student-dashboard,body.fm-admin-dashboard{background:#f6f6fa!important;color:var(--fm-ink)!important;font-family:Inter,system-ui,sans-serif!important}
+.fm-student-dashboard .topbar{position:fixed!important;inset:0 auto 0 0!important;width:246px!important;min-height:100vh!important;height:100vh!important;padding:30px 19px!important;display:flex!important;flex-direction:column!important;align-items:stretch!important;justify-content:flex-start!important;gap:38px!important;background:#20243b!important;border:0!important;border-radius:0!important;box-shadow:12px 0 35px rgba(31,34,59,.08)!important;backdrop-filter:none!important}
+.fm-student-dashboard .brand{color:#fff!important;font-size:23px!important;letter-spacing:-1.2px!important;gap:12px!important}
+.fm-student-dashboard .brand:after{display:none!important}
+.fm-student-dashboard .brand-icon{width:44px!important;height:44px!important;border-radius:15px!important;background:linear-gradient(145deg,#ff987d,#ed668b)!important;color:#fff!important;box-shadow:0 8px 20px #ed668b35!important}
+.fm-student-dashboard .fm-side-nav{display:flex;flex-direction:column;gap:7px;flex:1}
+.fm-student-dashboard .fm-nav-label{padding:0 12px 9px;color:#8589a2;font-size:9px;font-weight:900;letter-spacing:1.7px}
+.fm-student-dashboard .fm-side-nav>a{display:flex;align-items:center;gap:13px;padding:13px 12px;border-radius:12px;color:#b9bdd0;font-size:12px;font-weight:650;transition:background .2s,color .2s,transform .2s}
+.fm-student-dashboard .fm-side-nav>a i{width:18px;text-align:center;font-size:14px}
+.fm-student-dashboard .fm-side-nav>a:hover{background:#ffffff12;color:#fff;transform:translateX(2px)}
+.fm-student-dashboard .fm-side-nav>a.active{background:linear-gradient(100deg,#f07863,#e86683);color:#fff;box-shadow:0 8px 18px #e8668335}
+.fm-student-dashboard .fm-nav-bottom{margin-top:auto;padding-top:24px}
+.fm-student-dashboard .fm-sidebar-note{margin:0 12px;color:#a1a5b8;font-size:11px;line-height:1.7}
+.fm-student-dashboard .top-actions{margin-top:auto;display:flex;flex-direction:column;align-items:stretch;gap:13px}
+.fm-student-dashboard .welcome-user{display:block!important;padding:12px 13px;border:1px solid #ffffff18;border-radius:12px;color:#d6d8e4!important;font-size:10px!important;letter-spacing:1px;text-transform:uppercase}
+.fm-student-dashboard .logout-btn{width:100%;border:1px solid #ffffff25!important;border-radius:12px!important;background:#ffffff0c!important;color:#fff!important;padding:12px!important}
+.fm-student-dashboard .logout-btn:hover{background:#ffffff18!important}
+.fm-student-dashboard .container{width:min(1390px,calc(100% - 310px))!important;margin:0 34px 55px 276px!important;padding-top:36px}
+.fm-student-dashboard .hero{min-height:290px!important;padding:48px!important;border:0!important;border-radius:25px!important;background:radial-gradient(circle at 83% 35%,#ffffff24 0 2px,transparent 3px),radial-gradient(circle at 88% 55%,#ffffff17 0 75px,transparent 76px),linear-gradient(112deg,#34375f 0%,#5e5ac2 62%,#ed7a70 125%)!important;box-shadow:0 18px 42px #34375f24!important}
+.fm-student-dashboard .hero:after{width:220px!important;height:220px!important;right:7%!important;top:50%!important;transform:translateY(-50%)!important;border:1px solid #ffffff55!important;box-shadow:0 0 0 24px #ffffff0c,0 0 0 50px #ffffff09!important}
+.fm-student-dashboard .hero:before{content:"YOUR PERSONAL MOVEMENT SPACE"!important;right:48px!important;bottom:25px!important;color:#ffffff9c!important;font-size:8px!important;letter-spacing:1.8px!important}
+.fm-student-dashboard .eyebrow{color:#ffd8bd!important;font-size:10px!important;letter-spacing:2px!important}
+.fm-student-dashboard .hero h1{max-width:720px!important;color:#fff!important;font-size:clamp(36px,4.2vw,55px)!important;letter-spacing:-2.6px!important}
+.fm-student-dashboard .hero p{color:#e9e8fa!important;font-size:14px!important;max-width:540px!important}
+.fm-student-dashboard .hero-btn{background:#d9f27b!important;color:#26314b!important;border:0!important;border-radius:12px!important;box-shadow:0 8px 18px #1d244533!important}
+.fm-student-dashboard .hero-btn.secondary{background:#ffffff16!important;color:#fff!important;border:1px solid #ffffff55!important;box-shadow:none!important}
+.fm-student-dashboard .section-heading{margin:34px 0 17px!important}
+.fm-student-dashboard .section-heading h2{font-size:21px!important;letter-spacing:-.7px!important}
+.fm-student-dashboard .section-heading p{font-size:12px!important;color:#9295a8!important}
+.fm-student-dashboard .metrics{grid-template-columns:repeat(5,minmax(0,1fr))!important;gap:12px!important}
+.fm-student-dashboard .metric{position:relative;min-height:155px!important;padding:18px!important;border:1px solid #e9e9f1!important;border-radius:17px!important;background:#fff!important;box-shadow:0 8px 25px #292b4b09!important}
+.fm-student-dashboard .metric:after{content:"";position:absolute;right:-25px;top:-25px;width:80px;height:80px;border-radius:50%;background:#f8f3f2}
+.fm-student-dashboard .metric-icon{position:relative;z-index:1;width:37px!important;height:37px!important;border-radius:12px!important;margin-bottom:15px!important;background:#fff0eb!important;color:#e87561!important}
+.fm-student-dashboard .metric:nth-child(2) .metric-icon{background:#eeefff!important;color:#655bd7!important}
+.fm-student-dashboard .metric:nth-child(3) .metric-icon{background:#eaf7f0!important;color:#27956e!important}
+.fm-student-dashboard .metric:nth-child(4) .metric-icon{background:#fff5df!important;color:#c58a2e!important}
+.fm-student-dashboard .metric:nth-child(5) .metric-icon{background:#f4edff!important;color:#9866c8!important}
+.fm-student-dashboard .metric span{position:relative;z-index:1;color:#85899d!important;font-size:9px!important;letter-spacing:.8px;text-transform:uppercase}
+.fm-student-dashboard .metric strong{position:relative;z-index:1;color:#252945!important;font-size:28px!important;letter-spacing:-1px}
+.fm-student-dashboard .metric small{color:#a2a4b2!important;font-size:10px!important}
+.fm-student-dashboard .fitmitra-momentum{grid-template-columns:1.2fr repeat(3,minmax(0,1fr))!important;gap:12px!important;margin:16px 0 0!important}
+.fm-student-dashboard .momentum-intro,.fm-student-dashboard .momentum-card{min-height:190px!important;border:1px solid #e9e9f1!important;border-radius:18px!important;box-shadow:0 8px 25px #292b4b08!important}
+.fm-student-dashboard .momentum-intro{background:linear-gradient(145deg,#fff1e9,#fff 75%)!important}
+.fm-student-dashboard .momentum-intro h2{color:#34375f!important;font-size:21px!important}
+.fm-student-dashboard .momentum-intro>a,.fm-student-dashboard .momentum-link{color:#e87561!important}
+.fm-student-dashboard .momentum-ring{background:conic-gradient(#e87561 var(--progress),#f0eff5 0)!important}
+.fm-student-dashboard .content-grid{grid-template-columns:minmax(0,1.7fr) minmax(270px,.8fr)!important;gap:15px!important;margin-top:17px!important}
+.fm-student-dashboard .panel{padding:22px!important;border:1px solid #e9e9f1!important;border-radius:18px!important;background:#fff!important;box-shadow:0 8px 25px #292b4b08!important}
+.fm-student-dashboard .panel h2{font-size:14px!important;color:#282c49!important}
+.fm-student-dashboard .panel h2 i{color:#e87561!important}
+.fm-student-dashboard th{background:#f7f7fb!important;color:#9295a8!important}
+.fm-student-dashboard td{color:#4b5069!important}
+.fm-student-dashboard .profile-card{background:#f7f7fc!important;border-color:#ededf4!important}
+.fm-student-dashboard .avatar{background:#5e5ac2!important;color:#fff!important}
+.fm-student-dashboard .quick-link{border-color:#ededf4!important}
+.fm-student-dashboard .quick-link span i{background:#f1efff!important;color:#655bd7!important}
+.fm-student-dashboard .footer{color:#a1a3b1!important}
+.fm-admin-dashboard .navbar.scrolled{position:fixed!important;inset:0 auto 0 0!important;width:238px!important;height:100vh!important;min-height:100vh!important;padding:30px 18px!important;display:flex!important;flex-direction:column!important;align-items:stretch!important;justify-content:flex-start!important;background:#20243b!important;border:0!important;box-shadow:12px 0 35px #20243b12!important}
+.fm-admin-dashboard .nav-brand{color:#fff!important;font-size:22px!important;margin-bottom:38px}
+.fm-admin-dashboard .nav-brand .brand-icon{background:linear-gradient(145deg,#ff987d,#ed668b)!important;color:#fff!important}
+.fm-admin-dashboard .nav-links{display:flex!important;flex-direction:column!important;align-items:stretch!important;gap:9px!important}
+.fm-admin-dashboard .nav-link{color:#c4c6d5!important;border-radius:12px!important;padding:13px!important}
+.fm-admin-dashboard .nav-link:hover,.fm-admin-dashboard .nav-link.active{background:#ffffff16!important;color:#fff!important}
+.fm-admin-dashboard .logout-form{margin-top:auto!important}
+.fm-admin-dashboard .logout-button{width:100%;border-radius:12px!important;background:#ffffff12!important;border:1px solid #ffffff25!important;color:#fff!important;padding:12px!important}
+.fm-admin-dashboard .admin-wrap{width:min(1400px,calc(100% - 290px))!important;max-width:none!important;margin:0 30px 60px 268px!important;padding-top:38px!important}
+.fm-admin-dashboard .admin-head{min-height:180px;padding:35px!important;border:0!important;border-radius:24px!important;background:linear-gradient(112deg,#34375f,#5e5ac2 65%,#ed7a70 130%)!important;box-shadow:0 18px 42px #34375f20!important}
+.fm-admin-dashboard .admin-head h1,.fm-admin-dashboard .admin-head p{color:#fff!important}
+.fm-admin-dashboard .admin-head h1 i{color:#d9f27b!important}
+.fm-admin-dashboard .admin-tag{background:#ffffff18!important;border-color:#ffffff40!important;color:#fff!important}
+.fm-admin-dashboard .metrics{grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:13px!important}
+.fm-admin-dashboard .metric{min-height:130px!important;border:1px solid #e9e9f1!important;border-radius:17px!important;box-shadow:0 8px 25px #292b4b08!important}
+.fm-admin-dashboard .metric strong{color:#292d4b!important}
+.fm-admin-dashboard .admin-insight-grid{gap:13px!important}
+.fm-admin-dashboard .admin-insight{border:1px solid #e9e9f1!important;border-radius:18px!important;box-shadow:0 8px 25px #292b4b08!important}
+.fm-admin-dashboard .panel{border:1px solid #e9e9f1!important;border-radius:18px!important;box-shadow:0 8px 25px #292b4b08!important}
+.fm-admin-dashboard .panel h2{color:#292d4b!important}
+.fm-admin-dashboard .action{border-radius:10px!important;background:#5e5ac2!important}
+.fm-admin-dashboard .action:hover{background:#4944a8!important}
+.fm-admin-dashboard .flash{border-radius:12px!important}
+@media(max-width:1100px){
+ .fm-student-dashboard .container{width:calc(100% - 286px)!important;margin-left:266px!important;margin-right:20px!important}
+ .fm-student-dashboard .metrics{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+ .fm-student-dashboard .fitmitra-momentum{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ .fm-admin-dashboard .admin-wrap{width:calc(100% - 280px)!important;margin-left:258px!important;margin-right:22px!important}
+}
+@media(max-width:760px){
+ .fm-student-dashboard .topbar,.fm-admin-dashboard .navbar.scrolled{position:relative!important;inset:auto!important;width:100%!important;height:auto!important;min-height:0!important;padding:14px 5%!important;display:flex!important;flex-direction:row!important;align-items:center!important;gap:12px!important}
+ .fm-student-dashboard .topbar{flex-wrap:wrap!important}
+ .fm-student-dashboard .fm-side-nav{order:3;flex:1 0 100%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+ .fm-student-dashboard .fm-nav-label,.fm-student-dashboard .fm-sidebar-note{display:none}
+ .fm-student-dashboard .fm-side-nav>a{padding:10px;font-size:11px}
+ .fm-student-dashboard .top-actions{margin:0 0 0 auto!important;flex-direction:row!important;align-items:center!important}
+ .fm-student-dashboard .welcome-user{display:none!important}
+ .fm-student-dashboard .container{width:92%!important;margin:22px auto 45px!important;padding-top:0!important}
+ .fm-student-dashboard .hero{padding:30px 25px!important}
+ .fm-student-dashboard .hero:after{right:-100px!important;opacity:.5}
+ .fm-student-dashboard .content-grid{grid-template-columns:1fr!important}
+ .fm-admin-dashboard .navbar.scrolled{flex-wrap:wrap!important}
+ .fm-admin-dashboard .nav-brand{margin:0 auto 0 0!important}
+ .fm-admin-dashboard .nav-links{flex-direction:row!important;align-items:center!important;flex-wrap:wrap!important}
+ .fm-admin-dashboard .logout-form{margin:0!important}
+ .fm-admin-dashboard .admin-wrap{width:92%!important;margin:24px auto 45px!important;padding-top:0!important}
+ .fm-admin-dashboard .metrics{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+}
+@media(max-width:560px){
+ .fm-student-dashboard .metrics{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ .fm-student-dashboard .fitmitra-momentum{grid-template-columns:1fr!important}
+ .fm-student-dashboard .hero h1{font-size:34px!important}
+ .fm-student-dashboard .hero:before{display:none!important}
+ .fm-admin-dashboard .admin-head{padding:24px!important}
+ .fm-admin-dashboard .admin-insight-grid{grid-template-columns:1fr!important}
+}
+@media(prefers-reduced-motion:reduce){.fm-student-dashboard *, .fm-admin-dashboard *{transition:none!important;animation:none!important}}
