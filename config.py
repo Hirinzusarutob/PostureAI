@@ -59,8 +59,8 @@ EXERCISE_THRESHOLDS = {
         'elbow_tolerance': 20,
     },
     'bicep_curl': {
-        'elbow_angle_up': 75,
-        'elbow_angle_down': 150,
+        'elbow_angle_up': 100,
+        'elbow_angle_down': 145,
         'shoulder_movement_max': 15,
     },
     'lunge': {
@@ -70,8 +70,8 @@ EXERCISE_THRESHOLDS = {
         'tolerance': 20,
     },
     'shoulder_press': {
-        'elbow_angle_up': 155,
-        'elbow_angle_down': 105,
+        'elbow_angle_up': 145,
+        'elbow_angle_down': 110,
         'shoulder_alignment': 10,
     }
 }
