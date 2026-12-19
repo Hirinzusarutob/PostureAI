@@ -14,7 +14,6 @@ class ShoulderPressAnalyzer:
         self.rep_count = 0
         self.stage = "down"
         self._last_rep_time = 0.0
-        self._last_rep_time = 0.0
 
     def analyze(self, landmarks):
         result = {
