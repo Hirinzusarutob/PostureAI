@@ -34,7 +34,7 @@ class BaseAdvancedAnalyzer:
         self.angles = {}
         self.form_score = 100
         self._last_rep_time = 0.0
-        self._min_rep_interval = 0.35
+        self._min_rep_interval = 0.22
         self._phase_since = None
 
     def reset(self):
@@ -111,7 +111,7 @@ class BaseAdvancedAnalyzer:
     def _rep_cycle(self, active_condition, completion_condition):
         """Count a complete movement only after stable start and finish positions."""
         now = time.monotonic()
-        stable_seconds = 0.08
+        stable_seconds = 0.06
 
         if self.stage == "ready":
             if active_condition:
@@ -298,8 +298,9 @@ class DeadliftAnalyzer(BaseAdvancedAnalyzer):
         if hip_angle is None:
             return self._missing_pose()
 
-        hinged = hip_angle < 115
-        standing = hip_angle > 150
+        # Allow natural variation in camera angle and individual range of motion.
+        hinged = hip_angle < 130
+        standing = hip_angle > 145
 
         self._rep_cycle(hinged, standing)
 
@@ -335,8 +336,8 @@ class LateralRaiseAnalyzer(BaseAdvancedAnalyzer):
         if arm_angle is None:
             return self._missing_pose()
 
-        raised = arm_angle > 65
-        lowered = arm_angle < 30
+        raised = arm_angle > 55
+        lowered = arm_angle < 40
 
         self._rep_cycle(raised, lowered)
 
@@ -375,8 +376,8 @@ class GluteBridgeAnalyzer(BaseAdvancedAnalyzer):
         if hip_angle is None:
             return self._missing_pose()
 
-        raised = hip_angle > 150
-        lowered = hip_angle < 125
+        raised = hip_angle > 145
+        lowered = hip_angle < 130
 
         self._rep_cycle(raised, lowered)
 
@@ -421,8 +422,9 @@ class MountainClimberAnalyzer(BaseAdvancedAnalyzer):
         ]):
             return self._missing_pose()
 
-        left_drive = left_knee[1] < left_hip[1] - 0.04
-        right_drive = right_knee[1] < right_hip[1] - 0.04
+        # A modest normalized displacement works better across camera distances.
+        left_drive = left_knee[1] < left_hip[1] - 0.03
+        right_drive = right_knee[1] < right_hip[1] - 0.03
 
         side = None
         if left_drive and not right_drive:
@@ -477,8 +479,8 @@ class CalfRaiseAnalyzer(BaseAdvancedAnalyzer):
         heel_lift = self.average_available([left_lift, right_lift])
 
         # Normalized coordinates: heel moving upward increases this value.
-        raised = heel_lift > 0.005
-        lowered = heel_lift < 0.0
+        raised = heel_lift > 0.003
+        lowered = heel_lift < 0.001
 
         self._rep_cycle(raised, lowered)
 
@@ -515,14 +517,10 @@ class FrontRaiseAnalyzer(BaseAdvancedAnalyzer):
         ]):
             return self._missing_pose()
 
-        wrists_raised = (
-            left_wrist[1] < left_shoulder[1]
-            and right_wrist[1] < right_shoulder[1]
-        )
-        wrists_lowered = (
-            left_wrist[1] > left_shoulder[1]
-            and right_wrist[1] > right_shoulder[1]
-        )
+        # Use shoulder-to-elbow geometry rather than requiring wrists to
+        # pass above shoulder height; many valid front raises stop at shoulder level.
+        wrists_raised = arm_angle > 55
+        wrists_lowered = arm_angle < 40
 
         self._rep_cycle(wrists_raised, wrists_lowered)
 
@@ -552,8 +550,8 @@ class TricepsExtensionAnalyzer(BaseAdvancedAnalyzer):
         if elbow_angle is None:
             return self._missing_pose()
 
-        extended = elbow_angle > 150
-        flexed = elbow_angle < 105
+        extended = elbow_angle > 140
+        flexed = elbow_angle < 120
 
         self._rep_cycle(flexed, extended)
 
@@ -591,8 +589,8 @@ class SideLungeAnalyzer(BaseAdvancedAnalyzer):
             return self._missing_pose()
 
         knee_angle = min(v for v in [left, right] if v is not None)
-        bent = knee_angle < 125
-        straight = knee_angle > 155
+        bent = knee_angle < 135
+        straight = knee_angle > 145
 
         self._rep_cycle(bent, straight)
 

@@ -49,7 +49,7 @@ class ShoulderPressAnalyzer:
             elif elbow_angle < down_threshold:
                 if self.stage == 'up':
                     now = __import__('time').monotonic()
-                    if now - self._last_rep_time >= 0.4:
+                    if now - self._last_rep_time >= 0.20:
                         self.rep_count += 1
                         self._last_rep_time = now
                 self.stage = 'down'
