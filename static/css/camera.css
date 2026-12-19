@@ -267,3 +267,5 @@
 /* Native-preview guarantee: server/AI output must never cover the webcam. */
 #cameraOverlay.camera-analysis-overlay { display: none !important; }
 #cameraVideo.camera-preview { backface-visibility: hidden; }
+
+.voice-coach-card{border:1px solid rgba(32,150,110,.18)}.voice-coach-live{margin-left:auto;padding:3px 8px;border-radius:999px;color:#087a55;background:#e7f8f0;font-size:.65rem;font-weight:800;letter-spacing:.08em}.voice-coach-description{margin:8px 0 14px;color:var(--text-muted,#64748b);font-size:.84rem;line-height:1.55}.voice-coach-controls{display:flex;flex-wrap:wrap;gap:9px}.voice-coach-controls button{min-height:38px;padding:8px 13px;border:1px solid #d7e4df;border-radius:9px;background:#fff;color:#155c45;font:inherit;font-size:.8rem;font-weight:700;cursor:pointer}.voice-coach-controls button.voice-enabled{border-color:#16845f;color:#fff;background:#16845f}.voice-coach-status{margin-top:10px;color:#64748b;font-size:.75rem}

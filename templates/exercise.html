@@ -264,6 +264,12 @@
                 </div>
             </div>
 
+            <div class="dash-card voice-coach-card" id="voiceCoachCard">
+                <div class="dash-card-header"><i class="fas fa-microphone-lines"></i><span>AI Voice Coach</span><span class="voice-coach-live">LOCAL</span></div>
+                <p class="voice-coach-description">Hear rep counts and live form corrections while you train. Voice is generated on this device.</p>
+                <div class="voice-coach-controls"><button type="button" id="voiceCoachToggle" aria-pressed="false">Voice coach: Off</button><button type="button" id="voiceCoachRepeat">Repeat last tip</button></div>
+                <div id="voiceCoachStatus" class="voice-coach-status" role="status" aria-live="polite">Voice coach is off — tap to enable</div>
+            </div>
             <!-- Joint Angles Card -->
             <div class="dash-card angles-card" id="anglesCard">
                 <div class="dash-card-header">
@@ -283,6 +289,7 @@
 
     <script src="{{ url_for('static', filename='js/main.js', v='all-exercise-live-reps-1') }}"></script>
     <script src="{{ url_for('static', filename='js/camera.js', v='all-exercise-live-reps-1') }}"></script>
+    <script src="{{ url_for('static', filename='js/voice-coach.js', v='voice-coach-1') }}" defer></script>
     <script>
         // Initialize exercise
         setExercise('{{ exercise }}');
