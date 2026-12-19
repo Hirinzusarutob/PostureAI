@@ -43,6 +43,8 @@
     let scoringFps = 0;
     let scoringFrames = 0;
     let scoringStartedAt = performance.now();
+    let scoringEndpointReady = false;
+    let scoringErrorMessage = "";
     let liveSkeletonContext = liveSkeleton ? liveSkeleton.getContext("2d") : null;
     let captureCanvas = document.createElement("canvas");
     let captureContext = captureCanvas.getContext("2d", { willReadFrequently: true });
@@ -520,10 +522,14 @@
             if (result.analysis && typeof window.applyPostureAIAnalysis === "function") {
                 window.applyPostureAIAnalysis(result.analysis);
             }
+            scoringEndpointReady = true;
+            scoringErrorMessage = "";
             scoringFrames++;
             scoringFps = Number((scoringFrames / Math.max(1, (performance.now() - scoringStartedAt) / 1000)).toFixed(1));
         } catch (error) {
-            console.warn("[PostureAI] Local pose is live; workout scoring update delayed:", error.message);
+            scoringErrorMessage = error && error.message ? error.message : "Unknown scoring error";
+            console.warn("[FITMITRA] Pose landmarks reached the browser, but rep scoring failed:", scoringErrorMessage);
+            setStatus("AI pose detected, but rep scoring failed: " + scoringErrorMessage, "error");
         } finally {
             landmarkPostInFlight = false;
         }
@@ -662,7 +668,13 @@
                     drawLiveSkeleton(points);
                     if (points.length >= 33) {
                         sendLandmarksForScoring(points, currentSession);
-                        setStatus("LIVE AI tracking • " + localAnalysisFps + " FPS • " + window.postureAIPerformance.delegate, "live");
+                        if (scoringErrorMessage) {
+                            setStatus("AI pose detected, but rep scoring failed: " + scoringErrorMessage, "error");
+                        } else if (scoringEndpointReady) {
+                            setStatus("LIVE AI + rep scoring • " + localAnalysisFps + " FPS • " + window.postureAIPerformance.delegate, "live");
+                        } else {
+                            setStatus("AI pose detected • connecting to rep counter...", "loading");
+                        }
                     } else {
                         setStatus("Camera live • move into view for full-body tracking", "loading");
                     }
