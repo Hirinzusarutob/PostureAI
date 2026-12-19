@@ -65,7 +65,7 @@ class BicepCurlAnalyzer:
         if elbow_angle <= flexed_threshold:
             self.stage = 'up'
         elif elbow_angle >= extended_threshold:
-            if self.stage == 'up' and now - self._last_rep_time >= 0.4:
+            if self.stage == 'up' and now - self._last_rep_time >= 0.20:
                 self.rep_count += 1
                 self._last_rep_time = now
             self.stage = 'down'
