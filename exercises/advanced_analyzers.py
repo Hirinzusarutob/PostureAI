@@ -35,6 +35,7 @@ class BaseAdvancedAnalyzer:
         self.form_score = 100
         self._last_rep_time = 0.0
         self._min_rep_interval = 0.35
+        self._phase_since = None
 
     def reset(self):
         self.rep_count = 0
@@ -43,6 +44,7 @@ class BaseAdvancedAnalyzer:
         self.angles = {}
         self.form_score = 100
         self._last_rep_time = 0.0
+        self._phase_since = None
         self._reset_extra()
 
     def _reset_extra(self):
@@ -107,20 +109,34 @@ class BaseAdvancedAnalyzer:
         self.feedback.append((message, color))
 
     def _rep_cycle(self, active_condition, completion_condition):
-        """Count one repetition after an active position and return."""
+        """Count a complete movement only after stable start and finish positions."""
         now = time.monotonic()
+        stable_seconds = 0.08
 
-        if self.stage == "ready" and active_condition:
-            self.stage = "active"
+        if self.stage == "ready":
+            if active_condition:
+                if self._phase_since is None:
+                    self._phase_since = now
+                elif now - self._phase_since >= stable_seconds:
+                    self.stage = "active"
+                    self._phase_since = None
+            else:
+                self._phase_since = None
 
-        elif (
-            self.stage == "active"
-            and completion_condition
-            and now - self._last_rep_time >= self._min_rep_interval
-        ):
-            self.rep_count += 1
-            self.stage = "ready"
-            self._last_rep_time = now
+        elif self.stage == "active":
+            if completion_condition:
+                if self._phase_since is None:
+                    self._phase_since = now
+                elif (
+                    now - self._phase_since >= stable_seconds
+                    and now - self._last_rep_time >= self._min_rep_interval
+                ):
+                    self.rep_count += 1
+                    self.stage = "ready"
+                    self._last_rep_time = now
+                    self._phase_since = None
+            else:
+                self._phase_since = None
 
     def _result(self, angles=None, form_score=100, extra=None):
         self.angles = angles or {}
@@ -382,6 +398,7 @@ class MountainClimberAnalyzer(BaseAdvancedAnalyzer):
     def __init__(self, min_visibility=0.45):
         super().__init__(min_visibility)
         self._last_drive_side = None
+        self._neutral_since = None
 
     def _reset_extra(self):
         self._last_drive_side = None
@@ -411,16 +428,22 @@ class MountainClimberAnalyzer(BaseAdvancedAnalyzer):
         elif right_drive and not left_drive:
             side = "right"
 
-        if side and side != self._last_drive_side:
-            now = time.monotonic()
-            if now - self._last_rep_time >= self._min_rep_interval:
+        now = time.monotonic()
+        if side:
+            self._neutral_since = None
+            if side != self._last_drive_side and now - self._last_rep_time >= self._min_rep_interval:
                 self.rep_count += 1
                 self._last_rep_time = now
                 self._last_drive_side = side
                 self.stage = "knee_drive"
-
-        if side is None:
+        else:
             self.stage = "plank_position"
+            if self._neutral_since is None:
+                self._neutral_since = now
+            elif now - self._neutral_since >= 0.12:
+                # Re-arm after the knee returns to the plank position. This
+                # also allows repeated drives on the same side to be counted.
+                self._last_drive_side = None
 
         self.add_feedback(
             "Keep your shoulders over your wrists and alternate your knees.",
@@ -452,8 +475,8 @@ class CalfRaiseAnalyzer(BaseAdvancedAnalyzer):
         heel_lift = self.average_available([left_lift, right_lift])
 
         # Normalized coordinates: heel moving upward increases this value.
-        raised = heel_lift > 0.025
-        lowered = heel_lift < 0.015
+        raised = heel_lift > 0.005
+        lowered = heel_lift < 0.0
 
         self._rep_cycle(raised, lowered)
 
@@ -476,7 +499,6 @@ class FrontRaiseAnalyzer(BaseAdvancedAnalyzer):
     def analyze(self, landmarks):
         self.feedback = []
 
-        left = self.joint_angle(23, 11, 13) if False else None
         left = self.joint_angle(landmarks, 23, 11, 13)
         right = self.joint_angle(landmarks, 24, 12, 14)
         arm_angle = self.average_available([left, right])
