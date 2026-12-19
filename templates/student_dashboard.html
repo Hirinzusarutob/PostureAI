@@ -471,7 +471,77 @@
             .hero { min-height:0; }
             .hero::after { opacity:.45; right:-100px; }
         }
-    </style>
+    
+        /* KINORA signature dashboard refinement */
+        :root {
+            --ink:#18251d; --muted:#718075; --line:#e7ede7;
+            --surface:#fff; --background:#fff; --primary:#214b35;
+            --primary-dark:#153724; --green:#4f7d4b;
+            --shadow:0 10px 30px rgba(24,48,31,.045);
+        }
+        body { background:#fff !important; color:#18251d; }
+        .topbar { min-height:78px; padding-inline:clamp(22px,6vw,88px); }
+        .brand { gap:12px; font-size:23px; letter-spacing:-1.1px; }
+        .brand::after {
+            content:"MOVE WITH INTENT"; display:block; margin-left:2px;
+            padding-left:13px; border-left:1px solid #dfe8df;
+            color:#829084; font-size:9px; font-weight:700;
+            letter-spacing:1.45px;
+        }
+        .brand-icon { background:#193f2b; color:#d8f27b; }
+        .container { width:min(1260px,90%); margin:42px auto 72px; }
+        .hero {
+            min-height:285px; padding:clamp(30px,5vw,64px);
+            border-radius:26px; border:1px solid #e6eee4;
+            background:linear-gradient(115deg,#f7faf5 0%,#f2f7ef 58%,#fbfcf9 100%);
+            box-shadow:none;
+        }
+        .hero::after {
+            width:235px;height:235px;right:5%;top:50%;
+            transform:translateY(-50%);border-color:#dce8d9;
+            box-shadow:0 0 0 28px rgba(226,237,222,.65),
+                       0 0 0 58px rgba(238,244,235,.75);
+        }
+        .eyebrow { color:#55764d; font-size:10px; letter-spacing:2.1px; }
+        .hero h1 { font-size:clamp(34px,4.7vw,54px); letter-spacing:-2.4px; }
+        .hero p { color:#68766b; font-size:15px; line-height:1.8; }
+        .hero-btn { background:#1b422d; color:#fff; box-shadow:0 5px 14px rgba(27,66,45,.12); }
+        .hero-btn:hover { background:#28583b; transform:translateY(-1px); }
+        .hero-btn.secondary { color:#244b32; border-color:#cbd9c9; background:#fff; }
+        .section-heading { margin:42px 0 19px; }
+        .section-heading h2 { font-size:21px; letter-spacing:-.7px; }
+        .section-heading p { color:#829084; font-size:13px; }
+        .metrics { gap:15px; }
+        .metric {
+            padding:23px 21px; border:1px solid #e8eee7; border-radius:17px;
+            box-shadow:0 4px 18px rgba(25,52,33,.025);
+        }
+        .metric-icon { background:#eff5eb; color:#315b3b; }
+        .metric strong { color:#1d3324; font-size:30px; letter-spacing:-1.1px; }
+        .metric span { color:#758277; letter-spacing:.65px; }
+        .content-grid { gap:20px; }
+        .panel { padding:26px; border-radius:18px; box-shadow:0 4px 18px rgba(25,52,33,.025); }
+        .panel h2 { font-size:17px; }
+        .panel h2 i { color:#62824e; }
+        th { background:#f7f9f6; color:#748176; letter-spacing:.8px; }
+        td { color:#354238; }
+        .profile-card { background:#f7f9f6; border-color:#e7eee5; }
+        .quick-link { transition:background .18s ease,border-color .18s ease,transform .18s ease; }
+        .quick-link:hover { transform:translateX(2px); }
+        .footer { margin-top:38px; }
+        @media(max-width:700px) {
+            .brand::after { display:none; }
+            .container { width:92%; margin-top:24px; }
+            .hero { min-height:0; padding:28px 23px; }
+            .hero h1 { letter-spacing:-1.5px; }
+            .hero::after { right:-130px; opacity:.4; }
+        }
+        @media(max-width:520px) {
+            .brand { font-size:20px; }
+            .metric { padding:16px 14px; }
+        }
+
+</style>
 
 <link rel="stylesheet" href="{{ url_for('static', filename='css/premium-ui.css') }}">
 
@@ -511,11 +581,10 @@
 
     <section class="hero">
         <div class="hero-content">
-            <div class="eyebrow">YOUR TRAINING SPACE</div>
+            <div class="eyebrow">KINORA MOVEMENT STUDIO</div>
             <h1>Welcome back, {{ display_name }}!</h1>
             <p>
-                Train with purpose, improve your movement quality, and build
-                consistent habits with clear, real-time movement feedback.
+                Move with intent. Build strength, refine your form, and make every repetition count with intelligent movement feedback.
             </p>
             <div class="hero-actions">
                 <a class="hero-btn" href="{{ url_for('exercise_page') }}">
