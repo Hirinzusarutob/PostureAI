@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <title>Workout History - KINORA</title>
+    <title>Workout History - FITMITRA</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
@@ -127,7 +127,7 @@
     <nav class="navbar scrolled" id="navbar">
         <div class="nav-brand">
             <div class="brand-icon"><i class="fas fa-dumbbell"></i></div>
-            <span>KINORA</span>
+            <span>FITMITRA</span>
         </div>
         <div class="nav-links">
             <a href="/" class="nav-link"><i class="fas fa-home"></i> Home</a>
@@ -312,10 +312,10 @@ if ("serviceWorker" in navigator) {
     window.addEventListener("load", function () {
         navigator.serviceWorker.register("/service-worker.js")
             .then(function (registration) {
-                console.log("KINORA service worker registered:", registration.scope);
+                console.log("FITMITRA service worker registered:", registration.scope);
             })
             .catch(function (error) {
-                console.warn("KINORA service worker registration failed:", error);
+                console.warn("FITMITRA service worker registration failed:", error);
             });
     });
 }
