@@ -34,6 +34,9 @@
     let localFpsFrames = 0;
     let localFpsStartedAt = performance.now();
     let lastLandmarkPostAt = 0;
+    const SCORING_INTERVAL_MS = 200;
+    const LOCAL_INFERENCE_INTERVAL_MS = 50;
+    let lastLocalInferenceAt = 0;
     let landmarkPostInFlight = false;
     let localAnalysisFps = 0;
     let scoringFps = 0;
@@ -821,8 +824,9 @@
 
     async function sendLandmarksForScoring(points, currentSession) {
         const now = performance.now();
-        if (landmarkPostInFlight || now - lastLandmarkPostAt < 85 ||
-            !isCameraRunning || currentSession !== sessionNumber) return;
+        if (landmarkPostInFlight || now - lastLandmarkPostAt < SCORING_INTERVAL_MS ||
+            !isCameraRunning || currentSession !== sessionNumber ||
+            !Array.isArray(points) || points.length < 33) return;
         lastLandmarkPostAt = now;
         landmarkPostInFlight = true;
         try {
@@ -876,12 +880,15 @@
                 return;
             }
 
-            if (!workerBusy && video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
+            const frameNow = performance.now();
+            if (!workerBusy && frameNow - lastLocalInferenceAt >= LOCAL_INFERENCE_INTERVAL_MS &&
+                video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
+                lastLocalInferenceAt = frameNow;
                 workerBusy = true;
                 try {
                     const sourceWidth = video.videoWidth;
                     const sourceHeight = video.videoHeight;
-                    const scale = Math.min(1, 640 / Math.max(sourceWidth, sourceHeight));
+                    const scale = Math.min(1, 480 / Math.max(sourceWidth, sourceHeight));
                     const targetWidth = Math.max(1, Math.round(sourceWidth * scale));
                     const targetHeight = Math.max(1, Math.round(sourceHeight * scale));
 
@@ -941,6 +948,11 @@
                     clearTimeout(timeout);
                     workerReady = true;
                     window.postureAIMediaPipeReady = true;
+                    lastLocalInferenceAt = 0;
+                    localFpsFrames = 0;
+                    localFpsStartedAt = performance.now();
+                    scoringFrames = 0;
+                    scoringStartedAt = performance.now();
                     window.postureAIPerformance = {
                         mode: "browser-worker", delegate: data.delegate,
                         cameraFps: 0, scoringFps: 0, successfulFrames: 0
@@ -965,7 +977,6 @@
                         sendLandmarksForScoring(points, currentSession);
                         setStatus("LIVE AI tracking • " + localAnalysisFps + " FPS • " + window.postureAIPerformance.delegate, "live");
                     } else {
-                        sendLandmarksForScoring([], currentSession);
                         setStatus("Camera live • move into view for full-body tracking", "loading");
                     }
                     window.postureAIPerformance = {
