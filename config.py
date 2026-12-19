@@ -53,8 +53,9 @@ EXERCISE_THRESHOLDS = {
         'standing_angle': 160,
     },
     'pushup': {
-        'elbow_angle_down': 105,
-        'elbow_angle_up': 155,
+        # More tolerant thresholds for real-world side-view webcam angles.
+        'elbow_angle_down': 125,
+        'elbow_angle_up': 145,
         'body_angle_min': 160,
         'elbow_tolerance': 20,
     },
