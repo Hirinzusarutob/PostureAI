@@ -1,8 +1,8 @@
 {
   "id": "/",
-  "name": "KINORA — AI Movement Coach",
-  "short_name": "KINORA",
-  "description": "Personal movement coaching and exercise form analysis.",
+  "name": "FITMITRA — Your Everyday Fitness Companion",
+  "short_name": "FITMITRA",
+  "description": "Your personal fitness companion for movement coaching and exercise form analysis.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
