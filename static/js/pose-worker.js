@@ -41,7 +41,7 @@ function filterCoordinate(value, state, key, timestampSeconds) {
     const derivativeAlpha = smoothingAlpha(1.0, dt);
     point.derivative += derivativeAlpha * (rawDerivative - point.derivative);
 
-    const adaptiveCutoff = 1.35 + 0.035 * Math.abs(point.derivative);
+    const adaptiveCutoff = Math.min(18, 4.5 + 0.12 * Math.abs(point.derivative));
     const alpha = smoothingAlpha(adaptiveCutoff, dt);
     point.filtered += alpha * (value - point.filtered);
     point.raw = value;
