@@ -142,3 +142,4 @@ class SquatAnalyzer:
         self.prev_knee_angle = 180
         self.form_scores = []
         self.current_rep_errors = []
+        self._last_rep_time = 0.0
