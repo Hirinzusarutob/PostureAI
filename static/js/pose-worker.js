@@ -42,7 +42,7 @@ function filterCoordinate(value, state, key, timestampSeconds) {
     point.derivative += derivativeAlpha * (rawDerivative - point.derivative);
 
     // A higher base cutoff reduces visible follow-behind while retaining light jitter control.
-    const adaptiveCutoff = Math.min(24, 8 + 0.25 * Math.abs(point.derivative));
+    const adaptiveCutoff = Math.min(36, 14 + 0.35 * Math.abs(point.derivative));
     const alpha = smoothingAlpha(adaptiveCutoff, dt);
     point.filtered += alpha * (value - point.filtered);
     point.raw = value;
