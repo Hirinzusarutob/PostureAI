@@ -46,11 +46,11 @@ SUPPORTED_EXERCISES = [
 EXERCISE_THRESHOLDS = {
     'squat': {
         'knee_angle_min': 70,
-        'knee_angle_max': 110,
+        'knee_angle_max': 125,
         'hip_angle_min': 60,
         'hip_angle_max': 100,
         'back_angle_min': 150,
-        'standing_angle': 160,
+        'standing_angle': 150,
     },
     'pushup': {
         # More tolerant thresholds for real-world side-view webcam angles.
@@ -60,19 +60,19 @@ EXERCISE_THRESHOLDS = {
         'elbow_tolerance': 20,
     },
     'bicep_curl': {
-        'elbow_angle_up': 100,
-        'elbow_angle_down': 145,
+        'elbow_angle_up': 115,
+        'elbow_angle_down': 140,
         'shoulder_movement_max': 15,
     },
     'lunge': {
         'front_knee_angle': 90,
         'back_knee_angle': 90,
         'torso_angle_min': 160,
-        'tolerance': 20,
+        'tolerance': 25,
     },
     'shoulder_press': {
-        'elbow_angle_up': 145,
-        'elbow_angle_down': 110,
+        'elbow_angle_up': 140,
+        'elbow_angle_down': 120,
         'shoulder_alignment': 10,
     }
 }
