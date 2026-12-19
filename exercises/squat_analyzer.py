@@ -19,6 +19,7 @@ class SquatAnalyzer:
         self.prev_knee_angle = 180
         self.form_scores = []
         self.current_rep_errors = []
+        self._last_rep_time = 0.0
 
     def analyze(self, landmarks):
         """
@@ -104,8 +105,11 @@ class SquatAnalyzer:
 
         if knee_angle > standing_threshold:
             if self.stage == 'going_up':
-                self.rep_count += 1
-                print(f"Rep #{self.rep_count} completed!")
+                now = __import__('time').monotonic()
+                if now - self._last_rep_time >= 0.4:
+                    self.rep_count += 1
+                    self._last_rep_time = now
+                    print(f"Rep #{self.rep_count} completed!")
             self.stage = 'standing'
         elif knee_angle < bottom_threshold:
             self.stage = 'bottom'
@@ -138,3 +142,4 @@ class SquatAnalyzer:
         self.prev_knee_angle = 180
         self.form_scores = []
         self.current_rep_errors = []
+        self._last_rep_time = 0.0

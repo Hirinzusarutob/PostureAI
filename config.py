@@ -46,21 +46,21 @@ SUPPORTED_EXERCISES = [
 EXERCISE_THRESHOLDS = {
     'squat': {
         'knee_angle_min': 70,
-        'knee_angle_max': 100,
+        'knee_angle_max': 110,
         'hip_angle_min': 60,
         'hip_angle_max': 100,
         'back_angle_min': 150,
         'standing_angle': 160,
     },
     'pushup': {
-        'elbow_angle_down': 90,
-        'elbow_angle_up': 160,
+        'elbow_angle_down': 105,
+        'elbow_angle_up': 155,
         'body_angle_min': 160,
         'elbow_tolerance': 20,
     },
     'bicep_curl': {
-        'elbow_angle_up': 40,
-        'elbow_angle_down': 160,
+        'elbow_angle_up': 75,
+        'elbow_angle_down': 150,
         'shoulder_movement_max': 15,
     },
     'lunge': {
@@ -70,8 +70,8 @@ EXERCISE_THRESHOLDS = {
         'tolerance': 20,
     },
     'shoulder_press': {
-        'elbow_angle_up': 170,
-        'elbow_angle_down': 90,
+        'elbow_angle_up': 155,
+        'elbow_angle_down': 105,
         'shoulder_alignment': 10,
     }
 }
