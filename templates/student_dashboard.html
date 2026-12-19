@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <title>Student Dashboard | PostureAI</title>
+    <title>Student Dashboard | KINORA</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
@@ -405,6 +405,72 @@
             .brand { font-size: 17px; }
             .hero h1 { font-size: 27px; }
         }
+
+        /* KINORA — clean editorial training dashboard */
+        body { background:#fff !important; color:#18221d; }
+        .topbar {
+            position:sticky; top:0; z-index:20; min-height:76px;
+            padding:14px clamp(20px,5vw,76px);
+            background:rgba(255,255,255,.94); backdrop-filter:blur(16px);
+            border-bottom:1px solid #e9eee9;
+        }
+        .brand { font-size:22px; letter-spacing:-1px; color:#14231b; }
+        .brand-icon {
+            width:42px; height:42px; border-radius:14px;
+            background:#173c2d; color:#d7ff6b; font-size:18px;
+            box-shadow:none;
+        }
+        .logout-btn { border-radius:999px; padding:11px 18px; color:#173c2d; }
+        .container { width:min(1240px,90%); margin:38px auto 64px; }
+        .hero {
+            min-height:250px; display:flex; align-items:center;
+            padding:clamp(28px,5vw,58px);
+            border:1px solid #e7eee7; border-radius:26px;
+            color:#15251b; background:#f6f9f3; box-shadow:none;
+        }
+        .hero::after { right:5%; top:50%; transform:translateY(-50%); width:210px;height:210px;border:1px solid #dce8d7;box-shadow:0 0 0 26px #edf3e9,0 0 0 54px #f0f5ed; }
+        .hero-content { max-width:720px; }
+        .eyebrow { color:#55734c; letter-spacing:2px; }
+        .hero h1 { max-width:680px; font-size:clamp(32px,5vw,52px); letter-spacing:-2.2px; line-height:1.08; }
+        .hero p { color:#667469; max-width:560px; font-size:15px; }
+        .hero-actions { margin-top:28px; }
+        .hero-btn { border-radius:999px; padding:13px 20px; background:#173c2d; color:#fff; }
+        .hero-btn.secondary { color:#173c2d; background:transparent; border:1px solid #cbd8cb; }
+        .section-heading { margin:38px 0 18px; }
+        .section-heading h2 { font-size:21px; letter-spacing:-.6px; }
+        .section-heading p { font-size:13px; color:#78857b; }
+        .metrics { gap:14px; }
+        .metric {
+            padding:21px; border:1px solid #e8eee8; border-radius:18px;
+            background:#fff; box-shadow:0 5px 22px rgba(26,52,35,.035);
+            transition:transform .2s ease,border-color .2s ease;
+        }
+        .metric:hover { transform:translateY(-3px); border-color:#c8d8c6; }
+        .metric-icon { width:40px;height:40px;border-radius:13px;color:#244d35;background:#eef5e9; }
+        .metric span { color:#758277; font-size:11px; letter-spacing:.3px; text-transform:uppercase; }
+        .metric strong { font-size:29px; letter-spacing:-1px; }
+        .metric small { color:#9aa59b; font-size:11px; }
+        .content-grid { gap:18px; margin-top:20px; }
+        .panel {
+            padding:25px; border:1px solid #e8eee8; border-radius:19px;
+            background:#fff; box-shadow:0 5px 22px rgba(26,52,35,.035);
+        }
+        .panel h2 { font-size:16px; letter-spacing:-.25px; }
+        .panel h2 i { color:#62824e; margin-right:7px; }
+        th { background:#f7f9f6; color:#788579; padding:13px 11px; }
+        td { padding:15px 11px; border-bottom-color:#edf1ec; }
+        .score { background:#edf6e8; color:#2d6b3d; border-radius:999px; padding:6px 10px; }
+        .profile-card { background:#f7f9f6; border-color:#e7eee5; border-radius:15px; }
+        .avatar { background:#173c2d; color:#d7ff6b; border-radius:15px; }
+        .quick-link { border-radius:12px; padding:14px; color:#35443a; }
+        .quick-link:hover { border-color:#b9cdb6; background:#f7faf5; }
+        .quick-link i:first-child { color:#5f824a; }
+        .footer { color:#9aa59b; }
+        @media(max-width:700px) {
+            .container { width:92%; margin-top:22px; }
+            .hero { min-height:0; }
+            .hero::after { opacity:.45; right:-100px; }
+        }
     </style>
 
 <link rel="stylesheet" href="{{ url_for('static', filename='css/premium-ui.css') }}">
@@ -421,7 +487,7 @@
 <header class="topbar">
     <a class="brand" href="{{ url_for('student_dashboard') }}">
         <span class="brand-icon"><i class="fas fa-person-running"></i></span>
-        PostureAI
+        KINORA
     </a>
 
     <div class="top-actions">
@@ -445,11 +511,11 @@
 
     <section class="hero">
         <div class="hero-content">
-            <div class="eyebrow">Your personal fitness workspace</div>
+            <div class="eyebrow">YOUR TRAINING SPACE</div>
             <h1>Welcome back, {{ display_name }}!</h1>
             <p>
-                Track your workouts, improve your exercise form, and build
-                consistent training habits with your AI posture assistant.
+                Train with purpose, improve your movement quality, and build
+                consistent habits with clear, real-time movement feedback.
             </p>
             <div class="hero-actions">
                 <a class="hero-btn" href="{{ url_for('exercise_page') }}">
@@ -581,7 +647,7 @@
     </section>
 
     <div class="footer">
-        PostureAI Ã‚Â· Personal Student Workspace Ã‚Â· Your workout data is private to your account.
+        KINORA Ã‚Â· KINORA · Personal Training Space Ã‚Â· Your workout data is private to your account.
     </div>
 
 </main>
@@ -594,10 +660,10 @@ if ("serviceWorker" in navigator) {
     window.addEventListener("load", function () {
         navigator.serviceWorker.register("/service-worker.js")
             .then(function (registration) {
-                console.log("PostureAI service worker registered:", registration.scope);
+                console.log("KINORA service worker registered:", registration.scope);
             })
             .catch(function (error) {
-                console.warn("PostureAI service worker registration failed:", error);
+                console.warn("KINORA service worker registration failed:", error);
             });
     });
 }
