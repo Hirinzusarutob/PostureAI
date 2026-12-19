@@ -74,7 +74,7 @@ class BicepCurlAnalyzer:
             self._flexion_seen = True
             self.stage = 'up'
 
-        if self._flexion_seen and any(
+        if self._flexion_seen and all(
             angle >= extended_threshold for angle in elbow_angles
         ):
             if now - self._last_rep_time >= 0.35:
