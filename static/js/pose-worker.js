@@ -5,8 +5,10 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 PostureAI contributors
  */
-const TASKS_VERSION = "0.10.14";
-const TASKS_MODULE = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${TASKS_VERSION}/vision_bundle.mjs`;
+// MediaPipe's WASM runtime uses importScripts internally. It must therefore
+// run in a classic worker, not a module worker.
+const TASKS_VERSION = "0.10.36-rc.20260613";
+const TASKS_SCRIPT = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${TASKS_VERSION}/vision_bundle.js`;
 const WASM_ROOT = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${TASKS_VERSION}/wasm`;
 const MODEL_URL = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task";
 
@@ -71,7 +73,10 @@ function smoothPose(rawLandmarks, timestampMs) {
 }
 
 async function initialize() {
-    const vision = await import(TASKS_MODULE);
+    if (!self.Vision) {
+        importScripts(TASKS_SCRIPT);
+    }
+    const vision = self.Vision;
     const fileset = await vision.FilesetResolver.forVisionTasks(WASM_ROOT);
     const options = {
         baseOptions: { modelAssetPath: MODEL_URL, delegate: "GPU" },

@@ -611,7 +611,7 @@
                 return;
             }
             try {
-                poseWorker = new Worker("/static/js/pose-worker.js?v=native-preview-1", { type: "module" });
+                poseWorker = new Worker("/static/js/pose-worker.js?v=classic-worker-2");
             } catch (error) {
                 reject(error);
                 return;
