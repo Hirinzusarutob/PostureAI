@@ -42,6 +42,13 @@
     let liveSkeletonContext = liveSkeleton ? liveSkeleton.getContext("2d") : null;
     let captureCanvas = document.createElement("canvas");
     let captureContext = captureCanvas.getContext("2d", { willReadFrequently: true });
+    // Separate fast-transfer surface: keep frequent pixel reads off the live
+    // inference canvas so lighting diagnostics cannot slow pose-frame copies.
+    const localFrameCanvas = document.createElement("canvas");
+    const localFrameContext = localFrameCanvas.getContext("2d", {
+        alpha: false,
+        desynchronized: true
+    });
 
     let captureTimer = null;
     let cameraHealthTimer = null;
@@ -881,12 +888,13 @@
                     // Always resize before creating the transferable bitmap.
                     // The previous fallback could transfer the full-resolution
                     // webcam frame when resize options were unsupported.
-                    if (captureCanvas.width !== targetWidth || captureCanvas.height !== targetHeight) {
-                        captureCanvas.width = targetWidth;
-                        captureCanvas.height = targetHeight;
+                    if (!localFrameContext) throw new Error("Fast camera frame canvas is unavailable.");
+                    if (localFrameCanvas.width !== targetWidth || localFrameCanvas.height !== targetHeight) {
+                        localFrameCanvas.width = targetWidth;
+                        localFrameCanvas.height = targetHeight;
                     }
-                    captureContext.drawImage(video, 0, 0, targetWidth, targetHeight);
-                    const bitmap = await createImageBitmap(captureCanvas);
+                    localFrameContext.drawImage(video, 0, 0, targetWidth, targetHeight);
+                    const bitmap = await createImageBitmap(localFrameCanvas);
 
                     if (!localLoopActive || generation !== localLoopGeneration ||
                         !isCameraRunning || currentSession !== sessionNumber || !poseWorker) {
