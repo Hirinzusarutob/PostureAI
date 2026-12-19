@@ -875,11 +875,18 @@
                     const sourceWidth = video.videoWidth;
                     const sourceHeight = video.videoHeight;
                     const scale = Math.min(1, 640 / Math.max(sourceWidth, sourceHeight));
-                    const bitmap = await createImageBitmap(video, {
-                        resizeWidth: Math.max(1, Math.round(sourceWidth * scale)),
-                        resizeHeight: Math.max(1, Math.round(sourceHeight * scale)),
-                        resizeQuality: "low"
-                    }).catch(() => createImageBitmap(video));
+                    const targetWidth = Math.max(1, Math.round(sourceWidth * scale));
+                    const targetHeight = Math.max(1, Math.round(sourceHeight * scale));
+
+                    // Always resize before creating the transferable bitmap.
+                    // The previous fallback could transfer the full-resolution
+                    // webcam frame when resize options were unsupported.
+                    if (captureCanvas.width !== targetWidth || captureCanvas.height !== targetHeight) {
+                        captureCanvas.width = targetWidth;
+                        captureCanvas.height = targetHeight;
+                    }
+                    captureContext.drawImage(video, 0, 0, targetWidth, targetHeight);
+                    const bitmap = await createImageBitmap(captureCanvas);
 
                     if (!localLoopActive || generation !== localLoopGeneration ||
                         !isCameraRunning || currentSession !== sessionNumber || !poseWorker) {
@@ -1008,31 +1015,25 @@
         try {
             // Prefer a wide, high-resolution webcam feed at a smooth native
             // frame rate. Fall back gracefully for cameras that cannot provide it.
+            // Prioritize a steady, low-latency camera feed over unnecessary
+            // sensor resolution. The local pose model receives a 640px frame.
             const cameraOptions = [
                 {
                     audio: false,
                     video: {
                         facingMode: { ideal: "user" },
-                        width: { ideal: 1280 },
-                        height: { ideal: 720 },
-                        frameRate: { ideal: 30, max: 60 }
+                        width: { ideal: 640, max: 640 },
+                        height: { ideal: 480, max: 480 },
+                        frameRate: { ideal: 30, max: 30 }
                     }
                 },
                 {
                     audio: false,
                     video: {
                         facingMode: { ideal: "user" },
-                        width: { ideal: 960 },
-                        height: { ideal: 540 },
-                        frameRate: { ideal: 30, max: 60 }
-                    }
-                },
-                {
-                    audio: false,
-                    video: {
-                        width: { ideal: 640 },
-                        height: { ideal: 480 },
-                        frameRate: { ideal: 30, max: 60 }
+                        width: { ideal: 960, max: 960 },
+                        height: { ideal: 540, max: 540 },
+                        frameRate: { ideal: 30, max: 30 }
                     }
                 },
                 {
