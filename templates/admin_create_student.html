@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Create Student | KINORA Admin</title>
+<title>Create Student | FITMITRA Admin</title>
 <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
@@ -52,7 +52,7 @@ input:focus{outline:2px solid #93c5fd;border-color:#2563eb}
 
 <section class="panel">
 <h1><i class="fas fa-user-plus"></i> Create Student Account</h1>
-<p class="subtitle">Create a student login and profile for the KINORA platform.</p>
+<p class="subtitle">Create a student login and profile for the FITMITRA platform.</p>
 
 {% with messages = get_flashed_messages(with_categories=true) %}
 {% for category, message in messages %}
@@ -105,10 +105,10 @@ if ("serviceWorker" in navigator) {
     window.addEventListener("load", function () {
         navigator.serviceWorker.register("/service-worker.js")
             .then(function (registration) {
-                console.log("KINORA service worker registered:", registration.scope);
+                console.log("FITMITRA service worker registered:", registration.scope);
             })
             .catch(function (error) {
-                console.warn("KINORA service worker registration failed:", error);
+                console.warn("FITMITRA service worker registration failed:", error);
             });
     });
 }
