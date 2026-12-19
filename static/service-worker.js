@@ -1,4 +1,4 @@
-const CACHE_NAME = "kinora-static-v3";
+const CACHE_NAME = "fitmitra-static-v4";
 
 const STATIC_ASSETS = [
     "/static/css/style.css",
