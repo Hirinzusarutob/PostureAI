@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <title>Profile Settings | KINORA</title>
+    <title>Profile Settings | FITMITRA</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
@@ -227,7 +227,7 @@
 <header class="topbar">
     <a class="brand" href="{{ url_for('student_dashboard') }}">
         <span class="brand-icon"><i class="fas fa-person-running"></i></span>
-        KINORA
+        FITMITRA
     </a>
 
     <nav class="top-links">
@@ -241,7 +241,7 @@
 <main class="container">
     <div class="heading">
         <h1>Profile & Security Settings</h1>
-        <p>Manage your personal profile and protect your KINORA student account.</p>
+        <p>Manage your personal profile and protect your FITMITRA student account.</p>
     </div>
 
     {% with messages = get_flashed_messages(with_categories=true) %}
@@ -362,7 +362,7 @@
     </section>
 
     <div class="footer">
-        KINORA Ã‚Â· Student Account Security
+        FITMITRA Ã‚Â· Student Account Security
     </div>
 </main>
     {% include "_license_notice.html" %}
@@ -374,10 +374,10 @@ if ("serviceWorker" in navigator) {
     window.addEventListener("load", function () {
         navigator.serviceWorker.register("/service-worker.js")
             .then(function (registration) {
-                console.log("KINORA service worker registered:", registration.scope);
+                console.log("FITMITRA service worker registered:", registration.scope);
             })
             .catch(function (error) {
-                console.warn("KINORA service worker registration failed:", error);
+                console.warn("FITMITRA service worker registration failed:", error);
             });
     });
 }
