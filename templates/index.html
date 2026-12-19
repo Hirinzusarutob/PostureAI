@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>PostureAI - Intelligent Exercise Posture Analysis System</title>
+    <title>KINORA - Intelligent Exercise Posture Analysis System</title>
     <meta name="description" content="AI-powered real-time exercise posture correction using computer vision and MediaPipe.">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
@@ -229,7 +229,7 @@
         <div class="footer-content">
             <div class="footer-brand">
                 <i class="fas fa-dumbbell"></i>
-                <span>PostureAI</span>
+                <span>KINORA</span>
             </div>
             <p class="footer-text">
                 Intelligent Computer Vision System for Exercise Posture Analysis & Correction
@@ -281,10 +281,10 @@ if ("serviceWorker" in navigator) {
     window.addEventListener("load", function () {
         navigator.serviceWorker.register("/service-worker.js")
             .then(function (registration) {
-                console.log("PostureAI service worker registered:", registration.scope);
+                console.log("KINORA service worker registered:", registration.scope);
             })
             .catch(function (error) {
-                console.warn("PostureAI service worker registration failed:", error);
+                console.warn("KINORA service worker registration failed:", error);
             });
     });
 }
