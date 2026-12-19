@@ -1,4 +1,4 @@
-const CACHE_NAME = "postureai-static-v2";
+const CACHE_NAME = "kinora-static-v3";
 
 const STATIC_ASSETS = [
     "/static/css/style.css",
