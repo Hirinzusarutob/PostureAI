@@ -106,7 +106,7 @@ class SquatAnalyzer:
         if knee_angle > standing_threshold:
             if self.stage in ['going_up', 'bottom']:
                 now = __import__('time').monotonic()
-                if now - self._last_rep_time >= 0.4:
+                if now - self._last_rep_time >= 0.20:
                     self.rep_count += 1
                     self._last_rep_time = now
                     print(f"Rep #{self.rep_count} completed!")
