@@ -97,3 +97,4 @@ class PushupAnalyzer:
         self.rep_count = 0
         self.stage = "up"
         self.prev_elbow_angle = 180
+        self._last_rep_time = 0.0
