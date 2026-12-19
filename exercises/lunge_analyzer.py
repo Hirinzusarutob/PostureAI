@@ -81,3 +81,4 @@ class LungeAnalyzer:
     def reset(self):
         self.rep_count = 0
         self.stage = "standing"
+        self._last_rep_time = 0.0
