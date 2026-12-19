@@ -35,7 +35,8 @@
     let localFpsStartedAt = performance.now();
     let lastLandmarkPostAt = 0;
     const SCORING_INTERVAL_MS = 200;
-    const LOCAL_INFERENCE_INTERVAL_MS = 50; // AI target up to 20 FPS; native preview is independent.
+    // Keep AI sampling conservative; the webcam itself continues at its native frame rate.
+    let localInferenceIntervalMs = 66; // Start at about 15 AI inferences/second.
     let lastLocalInferenceAt = 0;
     let landmarkPostInFlight = false;
     let localAnalysisFps = 0;
@@ -553,14 +554,14 @@
             }
 
             const frameNow = performance.now();
-            if (!workerBusy && frameNow - lastLocalInferenceAt >= LOCAL_INFERENCE_INTERVAL_MS &&
+            if (!workerBusy && frameNow - lastLocalInferenceAt >= localInferenceIntervalMs &&
                 video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
                 lastLocalInferenceAt = frameNow;
                 workerBusy = true;
                 try {
                     const sourceWidth = video.videoWidth;
                     const sourceHeight = video.videoHeight;
-                    const scale = Math.min(1, 512 / Math.max(sourceWidth, sourceHeight));
+                    const scale = Math.min(1, 448 / Math.max(sourceWidth, sourceHeight));
                     const targetWidth = Math.max(1, Math.round(sourceWidth * scale));
                     const targetHeight = Math.max(1, Math.round(sourceHeight * scale));
 
@@ -649,6 +650,11 @@
                 }
                 if (data.type === "pose") {
                     workerBusy = false;
+                    const inferenceMs = Number(data.inferenceMs || 0);
+                    // Back off automatically on slower CPUs/GPUs. This affects AI only,
+                    // never the native webcam frame rate.
+                    localInferenceIntervalMs = inferenceMs > 110 ? 125 :
+                        inferenceMs > 80 ? 100 : 66;
                     localFpsFrames++;
                     const elapsed = Math.max(1, (performance.now() - localFpsStartedAt) / 1000);
                     localAnalysisFps = Number((localFpsFrames / elapsed).toFixed(1));
@@ -663,6 +669,8 @@
                     window.postureAIPerformance = {
                         mode: "browser-worker", delegate: window.postureAIPerformance.delegate,
                         cameraFps: localAnalysisFps, scoringFps,
+                        inferenceMs: Number(inferenceMs.toFixed(1)),
+                        inferenceIntervalMs: localInferenceIntervalMs,
                         successfulFrames: localFpsFrames
                     };
                 } else if (data.type === "frame-error") {
