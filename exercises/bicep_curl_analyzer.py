@@ -13,6 +13,8 @@ class BicepCurlAnalyzer:
         self.rep_count = 0
         self.stage = "down"
         self._last_rep_time = 0.0
+        self._flexion_seen = False
+        self._awaiting_reset = False
 
     def analyze(self, landmarks):
         result = {
@@ -34,7 +36,7 @@ class BicepCurlAnalyzer:
             return result
 
         elbow_angle = sum(visible_elbows) / len(visible_elbows)
-        self._count_reps(elbow_angle)
+        self._count_reps(visible_elbows)
         result['rep_count'] = self.rep_count
         result['stage'] = self.stage
 
@@ -55,22 +57,36 @@ class BicepCurlAnalyzer:
         result['form_score'] = max(0, form_score)
         return result
 
-    def _count_reps(self, elbow_angle):
+    def _count_reps(self, elbow_angles):
         flexed_threshold = self.thresholds['elbow_angle_up']
         extended_threshold = self.thresholds['elbow_angle_down']
         now = time.monotonic()
 
-        # First reach the flexed position; count only after returning to
-        # extension so one complete curl equals one repetition.
-        if elbow_angle <= flexed_threshold:
+        # Either visible arm can trigger a curl; do not average away an
+        # asymmetric movement. Wait for both visible arms to reset.
+        if self._awaiting_reset:
+            if all(angle >= extended_threshold for angle in elbow_angles):
+                self._awaiting_reset = False
+            self.stage = 'down'
+            return
+
+        if any(angle <= flexed_threshold for angle in elbow_angles):
+            self._flexion_seen = True
             self.stage = 'up'
-        elif elbow_angle >= extended_threshold:
-            if self.stage == 'up' and now - self._last_rep_time >= 0.20:
+
+        if self._flexion_seen and any(
+            angle >= extended_threshold for angle in elbow_angles
+        ):
+            if now - self._last_rep_time >= 0.35:
                 self.rep_count += 1
                 self._last_rep_time = now
+            self._flexion_seen = False
+            self._awaiting_reset = True
             self.stage = 'down'
 
     def reset(self):
         self.rep_count = 0
         self.stage = "down"
         self._last_rep_time = 0.0
+        self._flexion_seen = False
+        self._awaiting_reset = False

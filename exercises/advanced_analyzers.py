@@ -157,7 +157,9 @@ class BaseAdvancedAnalyzer:
         return result
 
     def _missing_pose(self):
+        # Never complete a rep across a period where the body was not tracked.
         self._phase_since = None
+        self.stage = "ready"
         self.feedback = [
             ("Move into camera view so your body landmarks are visible.", ORANGE)
         ]
@@ -464,23 +466,29 @@ class CalfRaiseAnalyzer(BaseAdvancedAnalyzer):
     def analyze(self, landmarks):
         self.feedback = []
 
-        left_ankle = self.xy(landmarks, 27)
-        right_ankle = self.xy(landmarks, 28)
         left_heel = self.xy(landmarks, 29)
         right_heel = self.xy(landmarks, 30)
+        left_toe = self.xy(landmarks, 31)
+        right_toe = self.xy(landmarks, 32)
 
         if any(p is None for p in [
-            left_ankle, right_ankle, left_heel, right_heel
+            left_heel, right_heel, left_toe, right_toe
         ]):
             return self._missing_pose()
 
-        left_lift = left_ankle[1] - left_heel[1]
-        right_lift = right_ankle[1] - right_heel[1]
-        heel_lift = self.average_available([left_lift, right_lift])
+        # Compare heel height with the toe (which stays near the floor),
+        # normalized by foot length. The ankle and heel move together.
+        left_length = math.dist(left_heel, left_toe)
+        right_length = math.dist(right_heel, right_toe)
+        if left_length < 1e-4 or right_length < 1e-4:
+            return self._missing_pose()
 
-        # Normalized coordinates: heel moving upward increases this value.
-        raised = heel_lift > 0.003
-        lowered = heel_lift < 0.001
+        left_lift_ratio = (left_toe[1] - left_heel[1]) / left_length
+        right_lift_ratio = (right_toe[1] - right_heel[1]) / right_length
+        heel_lift = self.average_available([left_lift_ratio, right_lift_ratio])
+
+        raised = heel_lift > 0.16
+        lowered = heel_lift < 0.08
 
         self._rep_cycle(raised, lowered)
 
@@ -494,7 +502,11 @@ class CalfRaiseAnalyzer(BaseAdvancedAnalyzer):
             self.add_feedback("Use a full, controlled range of motion.", ORANGE)
             score = 80
 
-        return self._result({"heel_lift": round(heel_lift, 3)}, score)
+        return self._result({
+            "heel_lift_ratio": round(heel_lift, 3),
+            "left_heel_lift_ratio": round(left_lift_ratio, 3),
+            "right_heel_lift_ratio": round(right_lift_ratio, 3)
+        }, score)
 
 
 class FrontRaiseAnalyzer(BaseAdvancedAnalyzer):
@@ -517,10 +529,27 @@ class FrontRaiseAnalyzer(BaseAdvancedAnalyzer):
         ]):
             return self._missing_pose()
 
-        # Use shoulder-to-elbow geometry rather than requiring wrists to
-        # pass above shoulder height; many valid front raises stop at shoulder level.
-        wrists_raised = arm_angle > 55
-        wrists_lowered = arm_angle < 40
+        # In a front-facing view, front raises keep wrists near their
+        # shoulder columns; lateral raises move the wrists outward.
+        shoulder_width = max(
+            abs(left_shoulder[0] - right_shoulder[0]), 0.05
+        )
+        left_offset = abs(left_wrist[0] - left_shoulder[0])
+        right_offset = abs(right_wrist[0] - right_shoulder[0])
+        wrists_near_shoulder_line = (
+            left_offset < shoulder_width * 0.55
+            and right_offset < shoulder_width * 0.55
+        )
+        wrists_at_top = (
+            left_wrist[1] < left_shoulder[1] + 0.04
+            and right_wrist[1] < right_shoulder[1] + 0.04
+        )
+        wrists_at_bottom = (
+            left_wrist[1] > left_shoulder[1] + 0.10
+            and right_wrist[1] > right_shoulder[1] + 0.10
+        )
+        wrists_raised = wrists_at_top and wrists_near_shoulder_line
+        wrists_lowered = wrists_at_bottom
 
         self._rep_cycle(wrists_raised, wrists_lowered)
 
@@ -534,7 +563,12 @@ class FrontRaiseAnalyzer(BaseAdvancedAnalyzer):
             self.add_feedback("Keep both arms moving together.", ORANGE)
             score = 80
 
-        return self._result({"arm_angle": round(arm_angle, 1)}, score)
+        return self._result({
+            "arm_angle": round(arm_angle, 1),
+            "left_wrist_offset": round(left_offset, 3),
+            "right_wrist_offset": round(right_offset, 3),
+            "front_raise_position": int(wrists_raised)
+        }, score)
 
 
 class TricepsExtensionAnalyzer(BaseAdvancedAnalyzer):
