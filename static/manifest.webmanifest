@@ -1,15 +1,19 @@
 {
   "id": "/",
-  "name": "PostureAI - AI Fitness Intelligence",
-  "short_name": "PostureAI",
-  "description": "AI-powered exercise tracking, posture analysis and fitness coaching.",
+  "name": "KINORA — AI Movement Coach",
+  "short_name": "KINORA",
+  "description": "Personal movement coaching and exercise form analysis.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait-primary",
   "background_color": "#101827",
   "theme_color": "#101827",
-  "categories": ["health", "fitness", "lifestyle"],
+  "categories": [
+    "health",
+    "fitness",
+    "lifestyle"
+  ],
   "icons": [
     {
       "src": "/static/icons/icon-192.png",
