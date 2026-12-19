@@ -41,14 +41,14 @@ class LungeAnalyzer:
             front_knee = min(knee_angles)
 
             # Count reps
-            if front_knee > 150:
+            if front_knee > 145:
                 if self.stage == 'down':
                     now = __import__('time').monotonic()
-                    if now - self._last_rep_time >= 0.4:
+                    if now - self._last_rep_time >= 0.20:
                         self.rep_count += 1
                         self._last_rep_time = now
                 self.stage = 'standing'
-            elif front_knee < 120:
+            elif front_knee < 130:
                 self.stage = 'down'
 
             result['rep_count'] = self.rep_count
