@@ -35,7 +35,7 @@
     let localFpsStartedAt = performance.now();
     let lastLandmarkPostAt = 0;
     const SCORING_INTERVAL_MS = 200;
-    const LOCAL_INFERENCE_INTERVAL_MS = 50;
+    const LOCAL_INFERENCE_INTERVAL_MS = 33;
     let lastLocalInferenceAt = 0;
     let landmarkPostInFlight = false;
     let localAnalysisFps = 0;
@@ -888,7 +888,7 @@
                 try {
                     const sourceWidth = video.videoWidth;
                     const sourceHeight = video.videoHeight;
-                    const scale = Math.min(1, 480 / Math.max(sourceWidth, sourceHeight));
+                    const scale = Math.min(1, 512 / Math.max(sourceWidth, sourceHeight));
                     const targetWidth = Math.max(1, Math.round(sourceWidth * scale));
                     const targetHeight = Math.max(1, Math.round(sourceHeight * scale));
 
@@ -929,7 +929,7 @@
                 return;
             }
             try {
-                poseWorker = new Worker("/static/js/pose-worker.js?v=browser-live-pose-4", { type: "module" });
+                poseWorker = new Worker("/static/js/pose-worker.js?v=browser-live-pose-5", { type: "module" });
             } catch (error) {
                 reject(error);
                 return;
