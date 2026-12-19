@@ -14,6 +14,8 @@ class ShoulderPressAnalyzer:
         self.rep_count = 0
         self.stage = "down"
         self._last_rep_time = 0.0
+        self._press_seen = False
+        self._awaiting_reset = False
 
     def analyze(self, landmarks):
         result = {
@@ -42,21 +44,36 @@ class ShoulderPressAnalyzer:
         if elbow_angle is not None:
             up_threshold = self.thresholds['elbow_angle_up']
             down_threshold = self.thresholds['elbow_angle_down']
+            visible_elbows = [
+                angles[key] for key in ('left_elbow', 'right_elbow')
+                if key in angles
+            ]
 
-            if elbow_angle > up_threshold:
-                self.stage = 'up'
-                result['feedback'].append(("Full extension! Lower down.", (0, 255, 0)))
-            elif elbow_angle < down_threshold:
-                if self.stage == 'up':
-                    now = __import__('time').monotonic()
-                    if now - self._last_rep_time >= 0.20:
-                        self.rep_count += 1
-                        self._last_rep_time = now
+            if self._awaiting_reset:
+                if all(value <= down_threshold for value in visible_elbows):
+                    self._awaiting_reset = False
                 self.stage = 'down'
                 result['feedback'].append(("Press up!", (255, 255, 0)))
             else:
-                result['feedback'].append(("Keep pressing to full extension!", (0, 165, 255)))
-                form_score -= 15
+                if any(value >= up_threshold for value in visible_elbows):
+                    self._press_seen = True
+                    self.stage = 'up'
+                    result['feedback'].append(("Full extension! Lower down.", (0, 255, 0)))
+
+                if self._press_seen and any(
+                    value <= down_threshold for value in visible_elbows
+                ):
+                    now = __import__('time').monotonic()
+                    if now - self._last_rep_time >= 0.35:
+                        self.rep_count += 1
+                        self._last_rep_time = now
+                    self._press_seen = False
+                    self._awaiting_reset = True
+                    self.stage = 'down'
+                    result['feedback'].append(("Press up!", (255, 255, 0)))
+                elif self.stage != 'up':
+                    result['feedback'].append(("Keep pressing to full extension!", (0, 165, 255)))
+                    form_score -= 15
 
         # Check shoulder symmetry
         if 'left_shoulder' in angles and 'right_shoulder' in angles:
@@ -76,3 +93,5 @@ class ShoulderPressAnalyzer:
         self.rep_count = 0
         self.stage = "down"
         self._last_rep_time = 0.0
+        self._press_seen = False
+        self._awaiting_reset = False
