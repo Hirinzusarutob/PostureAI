@@ -114,7 +114,9 @@ self.onmessage = async (event) => {
         try {
             const now = Math.max(performance.now(), lastTimestamp + 1);
             lastTimestamp = now;
+            const inferenceStartedAt = performance.now();
             const result = landmarker.detectForVideo(bitmap, now);
+            const inferenceMs = performance.now() - inferenceStartedAt;
             const rawPose = result.landmarks && result.landmarks.length
                 ? result.landmarks[0].map((point) => [
                     point.x, point.y, point.z || 0,
@@ -122,7 +124,12 @@ self.onmessage = async (event) => {
                 ])
                 : [];
             const pose = smoothPose(rawPose, now);
-            self.postMessage({ type: "pose", landmarks: pose, timestamp: now });
+            self.postMessage({
+                type: "pose",
+                landmarks: pose,
+                timestamp: now,
+                inferenceMs: Number(inferenceMs.toFixed(1))
+            });
         } catch (error) {
             self.postMessage({
                 type: "frame-error",

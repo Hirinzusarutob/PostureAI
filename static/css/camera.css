@@ -262,3 +262,8 @@
         font-size: 1rem;
     }
 }
+
+
+/* Native-preview guarantee: server/AI output must never cover the webcam. */
+#cameraOverlay.camera-analysis-overlay { display: none !important; }
+#cameraVideo.camera-preview { backface-visibility: hidden; }
