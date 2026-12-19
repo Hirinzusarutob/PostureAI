@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <title>Student Registration | PostureAI</title>
+    <title>Student Registration | KINORA</title>
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <style>
         * { box-sizing: border-box; }
@@ -54,7 +54,7 @@
     <main class="auth-card">
         <div class="brand">Posture<span>AI</span></div>
         <h1>Create student account</h1>
-        <p class="sub">Join PostureAI and track your workout progress.</p>
+        <p class="sub">Join KINORA and track your workout progress.</p>
 
         {% with messages = get_flashed_messages(with_categories=true) %}
             {% for category, message in messages %}
@@ -96,10 +96,10 @@ if ("serviceWorker" in navigator) {
     window.addEventListener("load", function () {
         navigator.serviceWorker.register("/service-worker.js")
             .then(function (registration) {
-                console.log("PostureAI service worker registered:", registration.scope);
+                console.log("KINORA service worker registered:", registration.scope);
             })
             .catch(function (error) {
-                console.warn("PostureAI service worker registration failed:", error);
+                console.warn("KINORA service worker registration failed:", error);
             });
     });
 }
