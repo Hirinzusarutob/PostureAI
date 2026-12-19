@@ -157,6 +157,7 @@ class BaseAdvancedAnalyzer:
         return result
 
     def _missing_pose(self):
+        self._phase_since = None
         self.feedback = [
             ("Move into camera view so your body landmarks are visible.", ORANGE)
         ]
