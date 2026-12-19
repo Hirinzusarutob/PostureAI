@@ -13,6 +13,8 @@ class LungeAnalyzer:
         self.thresholds = EXERCISE_THRESHOLDS['lunge']
         self.rep_count = 0
         self.stage = "standing"
+        self._last_rep_time = 0.0
+        self._last_rep_time = 0.0
 
     def analyze(self, landmarks):
         result = {
@@ -42,7 +44,10 @@ class LungeAnalyzer:
             # Count reps
             if front_knee > 150:
                 if self.stage == 'down':
-                    self.rep_count += 1
+                    now = __import__('time').monotonic()
+                    if now - self._last_rep_time >= 0.4:
+                        self.rep_count += 1
+                        self._last_rep_time = now
                 self.stage = 'standing'
             elif front_knee < 120:
                 self.stage = 'down'
