@@ -75,3 +75,4 @@ class ShoulderPressAnalyzer:
     def reset(self):
         self.rep_count = 0
         self.stage = "down"
+        self._last_rep_time = 0.0
