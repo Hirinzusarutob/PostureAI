@@ -402,6 +402,7 @@ class MountainClimberAnalyzer(BaseAdvancedAnalyzer):
 
     def _reset_extra(self):
         self._last_drive_side = None
+        self._neutral_since = None
 
     def analyze(self, landmarks):
         self.feedback = []
