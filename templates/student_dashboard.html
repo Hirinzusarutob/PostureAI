@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <title>Student Dashboard | KINORA</title>
+    <title>Student Dashboard | FITMITRA</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
@@ -406,7 +406,7 @@
             .hero h1 { font-size: 27px; }
         }
 
-        /* KINORA — clean editorial training dashboard */
+        /* FITMITRA — clean editorial training dashboard */
         body { background:#fff !important; color:#18221d; }
         .topbar {
             position:sticky; top:0; z-index:20; min-height:76px;
@@ -472,7 +472,7 @@
             .hero::after { opacity:.45; right:-100px; }
         }
     
-        /* KINORA signature dashboard refinement */
+        /* FITMITRA signature dashboard refinement */
         :root {
             --ink:#18251d; --muted:#718075; --line:#e7ede7;
             --surface:#fff; --background:#fff; --primary:#214b35;
@@ -542,7 +542,7 @@
         }
 
 
-        /* KINORA PRO — premium training workspace */
+        /* FITMITRA PRO — premium training workspace */
         :root{
           --kinora-forest:#173b2b;--kinora-deep:#102b20;--kinora-lime:#d9f27b;
           --kinora-muted:#738176;--kinora-border:#e6ece6;--kinora-soft:#f5f8f3;
@@ -569,7 +569,7 @@
           box-shadow:0 16px 45px rgba(28,57,35,.045)
         }
         .hero:before{
-          content:"KINORA / PERFORMANCE";position:absolute;right:clamp(28px,5vw,64px);bottom:27px;
+          content:"FITMITRA / PERFORMANCE";position:absolute;right:clamp(28px,5vw,64px);bottom:27px;
           color:#8b9b87;font-size:9px;font-weight:800;letter-spacing:2px
         }
         .hero:after{
@@ -634,6 +634,46 @@
         @media(max-width:560px){.brand:after{display:none}.brand{font-size:20px}.topbar{min-height:70px;padding-inline:4%}.metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.metric{min-height:145px;padding:16px 14px}.metric strong{font-size:25px}.metric-icon{margin-bottom:14px}.hero{padding:28px 23px;border-radius:21px}.hero h1{font-size:35px}.hero p{font-size:13px}.hero-actions{gap:8px}.hero-btn{padding:0 15px;font-size:11px}.panel{padding:18px}.section-heading h2{font-size:19px}}
         @media(prefers-reduced-motion:reduce){*,*:before,*:after{scroll-behavior:auto!important;transition:none!important}}
 
+        /* FITMITRA dashboard experience — richer training workspace */
+        body{background:#f8f9fc!important}
+        .topbar{background:rgba(255,255,255,.94);box-shadow:0 8px 28px rgba(30,38,75,.045);border-bottom-color:#edf0f7}
+        .brand-icon{background:linear-gradient(145deg,#ff795e,#ed4f75)!important;color:#fff!important;box-shadow:0 8px 18px rgba(237,79,117,.2)!important}
+        .brand{color:#18233f!important}
+        .brand:after{content:"FITNESS, MADE PERSONAL"!important;color:#8c91a4!important;border-left-color:#e5e7ef!important}
+        .hero{background:radial-gradient(circle at 85% 25%,rgba(255,255,255,.17),transparent 24%),linear-gradient(115deg,#202b59 0%,#394a91 58%,#ed6b69 125%)!important;border:0!important;box-shadow:0 20px 45px rgba(43,57,112,.14)!important;color:#fff!important}
+        .hero:before{content:"FITMITRA  /  YOUR FITNESS JOURNEY"!important;color:rgba(255,255,255,.6)!important}
+        .hero:after{border-color:rgba(255,255,255,.25)!important;box-shadow:0 0 0 28px rgba(255,255,255,.06),0 0 0 58px rgba(255,255,255,.035)!important}
+        .eyebrow{color:#ffd6a8!important}.hero h1{color:#fff!important}.hero p{color:#e4e8ff!important}
+        .hero-btn{background:#ffcf78!important;color:#28335f!important;box-shadow:0 8px 20px rgba(12,20,54,.18)!important}
+        .hero-btn.secondary{background:rgba(255,255,255,.12)!important;border-color:rgba(255,255,255,.35)!important;color:#fff!important}
+        .metric,.panel{box-shadow:0 8px 26px rgba(31,42,82,.045)!important;border-color:#e9ebf3!important}
+        .metric-icon{background:#fff0eb!important;color:#ed6b55!important}
+        .metric:nth-child(2) .metric-icon{background:#edf1ff!important;color:#5869c8!important}
+        .metric:nth-child(3) .metric-icon{background:#e9f8f1!important;color:#26966d!important}
+        .metric:nth-child(4) .metric-icon{background:#fff5dc!important;color:#c18a25!important}
+        .metric:nth-child(5) .metric-icon{background:#f5edff!important;color:#9360c6!important}
+        .fitmitra-momentum{display:grid;grid-template-columns:1.25fr repeat(3,minmax(0,1fr));gap:14px;margin:22px 0 4px}
+        .momentum-intro,.momentum-card{min-width:0;min-height:205px;padding:22px;border:1px solid #e8eaf2;border-radius:19px;background:#fff;box-shadow:0 8px 24px rgba(31,42,82,.04)}
+        .momentum-intro{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;background:linear-gradient(145deg,#fff8f1,#fff 80%);border-color:#f3e7dd}
+        .momentum-kicker,.momentum-card-top{font-size:9px;font-weight:900;letter-spacing:1.35px;color:#8d91a5}
+        .momentum-intro h2{margin:11px 0 8px;color:#202b55;font-size:22px;letter-spacing:-.8px}
+        .momentum-intro p,.momentum-card p{margin:0;color:#7b8194;font-size:11px;line-height:1.75}
+        .momentum-intro>a,.momentum-link{margin-top:15px;color:#e76557;font-size:11px;font-weight:800}
+        .momentum-card-top{display:flex;justify-content:space-between;align-items:center}
+        .momentum-card-top i{display:grid;place-items:center;width:32px;height:32px;border-radius:10px;background:#fff0eb;color:#ed6b55}
+        .momentum-ring{width:104px;height:104px;margin:13px auto 10px;border-radius:50%;display:grid;place-items:center;background:conic-gradient(#f07863 var(--progress),#f0f1f6 0);position:relative}
+        .momentum-ring:before{content:"";position:absolute;inset:8px;border-radius:50%;background:#fff}
+        .momentum-ring>div{position:relative;display:flex;flex-direction:column;align-items:center}
+        .momentum-ring strong{font-size:20px;color:#26325d}.momentum-ring small{font-size:8px;color:#9297a8}
+        .form-momentum>p{text-align:center}
+        .action-momentum{display:flex;flex-direction:column;text-decoration:none;transition:transform .2s,border-color .2s}
+        .action-momentum:hover{transform:translateY(-3px);border-color:#f0b8a9}
+        .action-momentum>strong{margin:20px 0 8px;color:#27325b;font-size:17px;letter-spacing:-.5px}
+        .action-momentum .momentum-link{margin-top:auto;padding-top:14px}
+        .action-momentum:nth-child(4) .momentum-card-top i{background:#edf1ff;color:#5869c8}
+        @media(max-width:1050px){.fitmitra-momentum{grid-template-columns:repeat(2,minmax(0,1fr))}.momentum-intro{min-height:180px}}
+        @media(max-width:560px){.fitmitra-momentum{grid-template-columns:1fr}.momentum-intro,.momentum-card{min-height:175px}.brand:after{display:none!important}}
+
 </style>
 
 <link rel="stylesheet" href="{{ url_for('static', filename='css/premium-ui.css') }}">
@@ -650,7 +690,7 @@
 <header class="topbar">
     <a class="brand" href="{{ url_for('student_dashboard') }}">
         <span class="brand-icon"><i class="fas fa-person-running"></i></span>
-        KINORA
+        FITMITRA
     </a>
 
     <div class="top-actions">
@@ -674,7 +714,7 @@
 
     <section class="hero">
         <div class="hero-content">
-            <div class="eyebrow">KINORA MOVEMENT STUDIO</div>
+            <div class="eyebrow">FITMITRA MOVEMENT STUDIO</div>
             <h1>Welcome back, {{ display_name }}!</h1>
             <p>
                 Move with intent. Build strength, refine your form, and make every repetition count with intelligent movement feedback.
@@ -732,6 +772,34 @@
             <strong>{{ statistics.personal_best_reps }}</strong>
             <small>Repetitions in one session</small>
         </article>
+    </section>
+
+    <section class="fitmitra-momentum" aria-label="Your fitness tools">
+        <div class="momentum-intro">
+            <span class="momentum-kicker">THE FITMITRA EDGE</span>
+            <h2>Small steps. Stronger you.</h2>
+            <p>Build a routine that fits your life. Your progress is saved to your account, so you can keep moving forward at your own pace.</p>
+            <a href="{{ url_for('exercise_page') }}">Continue your journey <i class="fas fa-arrow-right"></i></a>
+        </div>
+        <div class="momentum-card form-momentum">
+            <div class="momentum-card-top"><span>FORM CHECK</span><i class="fas fa-bullseye"></i></div>
+            <div class="momentum-ring" style="--progress: {{ [0, [statistics.average_form_score|float, 100]|min]|max }}%">
+                <div><strong>{{ "%.0f"|format(statistics.average_form_score) }}%</strong><small>average form</small></div>
+            </div>
+            <p>Focus on controlled, comfortable movement in every session.</p>
+        </div>
+        <a class="momentum-card action-momentum" href="{{ url_for('history') }}">
+            <div class="momentum-card-top"><span>YOUR JOURNEY</span><i class="fas fa-clock-rotate-left"></i></div>
+            <strong>Every session counts.</strong>
+            <p>Revisit your workout history and see the work you've put in.</p>
+            <span class="momentum-link">View workout history <i class="fas fa-arrow-right"></i></span>
+        </a>
+        <a class="momentum-card action-momentum" href="{{ url_for('analytics_page') }}">
+            <div class="momentum-card-top"><span>PERFORMANCE</span><i class="fas fa-chart-line"></i></div>
+            <strong>Know your progress.</strong>
+            <p>Explore your saved training statistics and form trends.</p>
+            <span class="momentum-link">Explore analytics <i class="fas fa-arrow-right"></i></span>
+        </a>
     </section>
 
     <section class="content-grid">
@@ -809,7 +877,7 @@
     </section>
 
     <div class="footer">
-        KINORA Ã‚Â· KINORA · Personal Training Space Ã‚Â· Your workout data is private to your account.
+        FITMITRA Ã‚Â· FITMITRA · Personal Training Space Ã‚Â· Your workout data is private to your account.
     </div>
 
 </main>
@@ -822,10 +890,10 @@ if ("serviceWorker" in navigator) {
     window.addEventListener("load", function () {
         navigator.serviceWorker.register("/service-worker.js")
             .then(function (registration) {
-                console.log("KINORA service worker registered:", registration.scope);
+                console.log("FITMITRA service worker registered:", registration.scope);
             })
             .catch(function (error) {
-                console.warn("KINORA service worker registration failed:", error);
+                console.warn("FITMITRA service worker registration failed:", error);
             });
     });
 }
