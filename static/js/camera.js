@@ -35,7 +35,7 @@
     let localFpsStartedAt = performance.now();
     let lastLandmarkPostAt = 0;
     const SCORING_INTERVAL_MS = 200;
-    const LOCAL_INFERENCE_INTERVAL_MS = 33;
+    const LOCAL_INFERENCE_INTERVAL_MS = 50; // AI target up to 20 FPS; native preview is independent.
     let lastLocalInferenceAt = 0;
     let landmarkPostInFlight = false;
     let localAnalysisFps = 0;
@@ -178,6 +178,9 @@
         overlay.style.display = "none";
         video.hidden = false;
         video.style.display = "block";
+        video.autoplay = true;
+        video.playsInline = true;
+        video.muted = true;
 
         if (liveSkeletonContext && liveSkeleton) {
             liveSkeletonContext.clearRect(0, 0, liveSkeleton.width, liveSkeleton.height);
@@ -362,296 +365,8 @@
         return 250;
     }
 
-    async function processFrame(currentSession) {
-        if (
-            document.hidden ||
-            !isCameraRunning ||
-            currentSession !== sessionNumber ||
-            !mediaStream ||
-            isSendingFrame
-        ) {
-            return;
-        }
-
-        if (
-            video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA ||
-            !video.videoWidth ||
-            !video.videoHeight
-        ) {
-            scheduleNextFrame(currentSession);
-            return;
-        }
-
-        if (!captureContext) {
-            console.error("[PostureAI Camera] Canvas context is unavailable.");
-            setStatus("Webcam is on - browser frame capture is temporarily unavailable.", "loading");
-            scheduleNextFrame(currentSession, MAX_RETRY_DELAY);
-            return;
-        }
-
-        // The physical webcam is browser-owned. A missing/expired CSRF token
-        // must pause only server analysis, never prevent the webcam preview.
-        if (!getCsrfToken()) {
-            setStatus("Webcam is on - reconnecting securely to posture analysis...", "loading");
-            scheduleNextFrame(currentSession, MAX_RETRY_DELAY);
-            return;
-        }
-
-        isSendingFrame = true;
-        const frameStartedAt = performance.now();
-        let nextFrameDelay = FRAME_INTERVAL;
-        let requestController = null;
-        let requestTimeout = null;
-
-        try {
-            const originalWidth = video.videoWidth;
-            const originalHeight = video.videoHeight;
-
-            const scale = Math.min(
-                1,
-                MAX_FRAME_WIDTH / originalWidth
-            );
-
-            const width = Math.max(
-                1,
-                Math.round(originalWidth * scale)
-            );
-
-            const height = Math.max(
-                1,
-                Math.round(originalHeight * scale)
-            );
-
-            captureCanvas.width = width;
-            captureCanvas.height = height;
-
-            captureContext.drawImage(
-                video,
-                0,
-                0,
-                width,
-                height
-            );
-            const lightingAdvice = getLightingAdvice();
-
-            const blob = await new Promise(function (resolve) {
-                captureCanvas.toBlob(
-                    resolve,
-                    "image/jpeg",
-                    JPEG_QUALITY
-                );
-            });
-
-            if (!blob) {
-                throw new Error("Could not capture a webcam frame.");
-            }
-
-            if (
-                !isCameraRunning ||
-                currentSession !== sessionNumber
-            ) {
-                return;
-            }
-
-            requestController = new AbortController();
-            activeRequestController = requestController;
-
-            requestTimeout = setTimeout(function () {
-                requestController.abort();
-            }, FRAME_REQUEST_TIMEOUT);
-
-            const response = await fetch("/camera_frame", {
-                method: "POST",
-                credentials: "same-origin",
-                cache: "no-store",
-                signal: requestController.signal,
-                headers: {
-                    "Content-Type": "image/jpeg",
-                    "X-CSRFToken": getCsrfToken()
-                },
-                body: blob
-            });
-
-            if (!response.ok) {
-                let message = "Server could not process the camera frame.";
-
-                try {
-                    const data = await response.json();
-                    if (data && data.message) {
-                        message = data.message;
-                    }
-                } catch (ignored) {}
-
-                const frameError = new Error(message);
-                frameError.status = response.status;
-
-                if (response.status === 403) {
-                    frameError.message =
-                        "Camera workspace access expired. Reload the exercise page.";
-                } else if (response.status === 409) {
-                    frameError.message =
-                        "Camera workspace conflict. Reload the exercise page.";
-                } else if (response.status === 413) {
-                    frameError.message =
-                        "Camera frame is too large. Reduce camera resolution.";
-                }
-
-                throw frameError;
-            }
-
-            const contentType =
-                response.headers.get("content-type") || "";
-
-            if (!contentType.includes("image/jpeg")) {
-                throw new Error(
-                    "The analysis server returned an unexpected response."
-                );
-            }
-
-            const analysisState = response.headers.get("X-PostureAI-Analysis");
-            const poseState = response.headers.get("X-PostureAI-Pose");
-            const jointCount = response.headers.get("X-PostureAI-Joints");
-            const framingState = response.headers.get("X-PostureAI-Framing") || "unknown";
-            const resultBlob = await response.blob();
-
-            if (
-                !isCameraRunning ||
-                currentSession !== sessionNumber
-            ) {
-                return;
-            }
-
-            const newURL = URL.createObjectURL(resultBlob);
-
-            const oldURL = previousObjectURL;
-            previousObjectURL = newURL;
-
-            // The server response is the complete annotated camera frame.
-            // Show it as the primary feed rather than relying on two stacked
-            // video/image layers, which can be hidden by browser layout CSS.
-            overlay.src = newURL;
-            overlay.hidden = false;
-            overlay.style.display = "block";
-            video.hidden = true;
-            video.style.display = "none";
-
-            if (oldURL) {
-                URL.revokeObjectURL(oldURL);
-            }
-
-            lastFrameRoundTripMs = performance.now() - frameStartedAt;
-            successfulFrameCount++;
-            totalRoundTripMs += lastFrameRoundTripMs;
-            const elapsedWindow = Math.max(1, (performance.now() - performanceWindowStartedAt) / 1000);
-            window.postureAIPerformance = {
-                analysisFps: Number((successfulFrameCount / elapsedWindow).toFixed(2)),
-                averageRoundTripMs: Number((totalRoundTripMs / successfulFrameCount).toFixed(1)),
-                lastRoundTripMs: Number((lastFrameRoundTripMs).toFixed(1)),
-                successfulFrames: successfulFrameCount
-            };
-            nextFrameDelay = getAdaptiveFrameDelay(lastFrameRoundTripMs);
-            retryDelay = nextFrameDelay;
-            if (analysisState === "temporarily-unavailable") {
-                setStatus("Webcam active - AI processing failed on this frame; retrying...", "loading");
-                retryDelay = Math.min(MAX_RETRY_DELAY, Math.max(FRAME_INTERVAL, retryDelay * 2));
-                nextFrameDelay = retryDelay;
-            } else if (poseState === "not-detected") {
-                retryDelay = FRAME_INTERVAL;
-                setStatus(
-                    "AI is running - stand 2-3 metres away and keep your full body, including feet, inside the frame." + lightingAdvice,
-                    "loading"
-                );
-            } else if (poseState === "detected") {
-                retryDelay = FRAME_INTERVAL;
-                const detectedCount = Number.parseInt(jointCount || "0", 10);
-                const framingMessages = {
-                    "side-cut": " Move slightly back or reposition so both sides of your body fit.",
-                    "top-cut": " Move the camera farther back or lower it to include your head.",
-                    "feet-cut": " Move farther back so both feet are visible.",
-                    "too-close": " Move farther from the camera for full-body tracking."
-                };
-                const framingAdvice = framingMessages[framingState] || "";
-                setStatus(
-                    (Number.isFinite(detectedCount) && detectedCount > 0
-                        ? "AI tracking active - " + detectedCount + "/33 body joints drawn."
-                        : "AI tracking active - body detected; rendering joints...") +
-                    framingAdvice + lightingAdvice,
-                    framingState === "good" ? "live" : "loading"
-                );
-            } else {
-                retryDelay = FRAME_INTERVAL;
-                setStatus("Camera active - waiting for AI tracking response...", "loading");
-            }
-            lastErrorMessage = "";
-
-        } catch (error) {
-            if (
-                isCameraRunning &&
-                currentSession === sessionNumber
-            ) {
-                console.error("Camera frame error:", error);
-
-                if (error.status === 413) {
-                    // Adaptively reduce frame size instead of shutting down the webcam.
-                    MAX_FRAME_WIDTH = Math.max(
-                        MIN_FRAME_WIDTH,
-                        Math.floor(MAX_FRAME_WIDTH * 0.75)
-                    );
-                    setStatus("Webcam is on - optimizing frame size and retrying...", "loading");
-                } else if (error.status === 401) {
-                    // Authentication needs a fresh login; keep the local stream alive.
-                    setStatus("Webcam is on - sign-in required to resume AI analysis.", "loading");
-                } else if (error.status === 403 || error.status === 409) {
-                    setStatus("Webcam is on - reconnecting to the analysis workspace...", "loading");
-                } else if (error.name === "AbortError") {
-                    setStatus("Webcam is on - analysis timed out; retrying automatically...", "loading");
-                } else {
-                    setStatus("Webcam is on - temporary analysis/network issue; retrying automatically...", "loading");
-                }
-
-                retryDelay = Math.min(
-                    MAX_RETRY_DELAY,
-                    Math.max(FRAME_INTERVAL, retryDelay * 2)
-                );
-            }
-
-        } finally {
-            if (requestTimeout !== null) {
-                clearTimeout(requestTimeout);
-            }
-            if (activeRequestController === requestController) {
-                activeRequestController = null;
-            }
-            // An older request must not modify a newer camera session.
-            if (currentSession === sessionNumber) {
-                isSendingFrame = false;
-            }
-
-            if (
-                isCameraRunning &&
-                currentSession === sessionNumber &&
-                !lastErrorMessage
-            ) {
-                scheduleNextFrame(currentSession, nextFrameDelay);
-            }
-        }
-    }
-
-    function scheduleNextFrame(currentSession, delay) {
-        if (
-            document.hidden ||
-            !isCameraRunning ||
-            currentSession !== sessionNumber ||
-            captureTimer !== null
-        ) {
-            return;
-        }
-
-        captureTimer = setTimeout(function () {
-            captureTimer = null;
-            processFrame(currentSession);
-        }, Number.isFinite(delay) ? Math.max(0, delay) : retryDelay);
-    }
+    // No server JPEG frame loop: the webcam preview is always the native MediaStream.
+    // Flask receives compact landmarks only for workout scoring.
 
     async function reconnectCameraTrack(currentSession) {
         if (!isCameraRunning || currentSession !== sessionNumber) return;
@@ -684,10 +399,9 @@
                 previousStream.getTracks().forEach(track => track.stop());
             }
 
-            retryDelay = FRAME_INTERVAL;
             stalledVideoChecks = 0;
-            setStatus("Webcam reconnected - restarting AI analysis...", "loading");
-            scheduleNextFrame(currentSession);
+            setStatus("Webcam reconnected - resuming local AI tracking...", "loading");
+            if (workerReady && poseWorker) startLocalPoseLoop(currentSession);
         } catch (error) {
             console.warn("[PostureAI Camera] Automatic camera reconnection failed:", error.name);
             setStatus("Webcam reconnect is waiting - check browser camera permission/device.", "loading");
@@ -733,48 +447,6 @@
             video.addEventListener("loadeddata", onReady);
             video.addEventListener("canplay", onReady);
         });
-    }
-
-    async function initializeMediaPipe(currentSession) {
-        const controller = new AbortController();
-        const timeout = setTimeout(function () {
-            controller.abort();
-        }, 100000);
-
-        try {
-            const response = await fetch("/initialize_pose", {
-                method: "POST",
-                credentials: "same-origin",
-                cache: "no-store",
-                headers: {
-                    "Accept": "application/json",
-                    "Content-Type": "application/json",
-                    "X-CSRFToken": getCsrfToken()
-                },
-                body: JSON.stringify({}),
-                signal: controller.signal
-            });
-
-            let data = {};
-            try {
-                data = await response.json();
-            } catch (ignored) {}
-
-            if (!response.ok || data.status !== "success") {
-                throw new Error(
-                    data.message || "The Render server could not load MediaPipe Pose."
-                );
-            }
-
-            if (!isCameraRunning || currentSession !== sessionNumber) {
-                return false;
-            }
-
-            window.postureAIMediaPipeReady = true;
-            return true;
-        } finally {
-            clearTimeout(timeout);
-        }
     }
 
     function drawLiveSkeleton(points) {
@@ -892,16 +564,25 @@
                     const targetWidth = Math.max(1, Math.round(sourceWidth * scale));
                     const targetHeight = Math.max(1, Math.round(sourceHeight * scale));
 
-                    // Always resize before creating the transferable bitmap.
-                    // The previous fallback could transfer the full-resolution
-                    // webcam frame when resize options were unsupported.
-                    if (!localFrameContext) throw new Error("Fast camera frame canvas is unavailable.");
-                    if (localFrameCanvas.width !== targetWidth || localFrameCanvas.height !== targetHeight) {
-                        localFrameCanvas.width = targetWidth;
-                        localFrameCanvas.height = targetHeight;
+                    // Prefer the browser's native video-to-bitmap resize path.
+                    // This avoids an intermediate canvas copy where supported.
+                    let bitmap;
+                    try {
+                        bitmap = await createImageBitmap(video, {
+                            resizeWidth: targetWidth,
+                            resizeHeight: targetHeight,
+                            resizeQuality: "low"
+                        });
+                    } catch (directBitmapError) {
+                        // Compatibility fallback: reuse one small transfer canvas.
+                        if (!localFrameContext) throw directBitmapError;
+                        if (localFrameCanvas.width !== targetWidth || localFrameCanvas.height !== targetHeight) {
+                            localFrameCanvas.width = targetWidth;
+                            localFrameCanvas.height = targetHeight;
+                        }
+                        localFrameContext.drawImage(video, 0, 0, targetWidth, targetHeight);
+                        bitmap = await createImageBitmap(localFrameCanvas);
                     }
-                    localFrameContext.drawImage(video, 0, 0, targetWidth, targetHeight);
-                    const bitmap = await createImageBitmap(localFrameCanvas);
 
                     if (!localLoopActive || generation !== localLoopGeneration ||
                         !isCameraRunning || currentSession !== sessionNumber || !poseWorker) {
@@ -929,7 +610,7 @@
                 return;
             }
             try {
-                poseWorker = new Worker("/static/js/pose-worker.js?v=browser-live-pose-5", { type: "module" });
+                poseWorker = new Worker("/static/js/pose-worker.js?v=native-preview-1", { type: "module" });
             } catch (error) {
                 reject(error);
                 return;
@@ -1041,8 +722,8 @@
                     audio: false,
                     video: {
                         facingMode: { ideal: "user" },
-                        width: { ideal: 640, max: 640 },
-                        height: { ideal: 480, max: 480 },
+                        width: { ideal: 1280, max: 1920 },
+                        height: { ideal: 720, max: 1080 },
                         frameRate: { ideal: 30, max: 30 }
                     }
                 },
@@ -1050,15 +731,21 @@
                     audio: false,
                     video: {
                         facingMode: { ideal: "user" },
-                        width: { ideal: 960, max: 960 },
-                        height: { ideal: 540, max: 540 },
-                        frameRate: { ideal: 30, max: 30 }
+                        width: { ideal: 960 },
+                        height: { ideal: 540 },
+                        frameRate: { ideal: 30 }
                     }
                 },
                 {
                     audio: false,
-                    video: true
-                }
+                    video: {
+                        facingMode: { ideal: "user" },
+                        width: { ideal: 640 },
+                        height: { ideal: 480 },
+                        frameRate: { ideal: 30 }
+                    }
+                },
+                { audio: false, video: true }
             ];
 
             let stream = null;
@@ -1089,6 +776,10 @@
             video.autoplay = true;
 
             video.srcObject = stream;
+            video.hidden = false;
+            video.style.display = "block";
+            overlay.hidden = true;
+            overlay.style.display = "none";
 
             // A successful getUserMedia call is not enough: wait until the
             // browser has decoded actual frames before marking the camera live.
@@ -1178,16 +869,8 @@
                 }
                 workerReady = false;
                 if (isCameraRunning && currentSession === sessionNumber) {
-                    // Preserve the existing server-analysis path as a compatibility fallback.
-                    try {
-                        const serverReady = await initializeMediaPipe(currentSession);
-                        if (serverReady && isCameraRunning && currentSession === sessionNumber) {
-                            setStatus("Using compatibility cloud analysis. Local AI could not load.", "loading");
-                            scheduleNextFrame(currentSession);
-                        }
-                    } catch (serverError) {
-                        setStatus("Camera is live, but AI could not initialize: " + localError.message, "error");
-                    }
+                    // Keep the webcam live; never switch to a delayed server-rendered image.
+                    setStatus("Camera is live; local AI is unavailable: " + localError.message, "error");
                 }
             }
 
@@ -1251,11 +934,9 @@
         setStatus("Resuming posture analysis...", "loading");
 
         if (workerReady && poseWorker) {
-            // Resume local inference only; never start the JPEG/Render fallback
-            // while the browser worker is already the active camera engine.
             startLocalPoseLoop(sessionNumber);
-        } else if (!isSendingFrame) {
-            scheduleNextFrame(sessionNumber);
+        } else {
+            setStatus("Camera is live; local AI is not currently available.", "error");
         }
     });
 
