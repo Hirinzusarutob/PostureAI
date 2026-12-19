@@ -281,14 +281,14 @@
         </div>
     </div>
 
-    <script src="{{ url_for('static', filename='js/main.js', v='workout-live-push-2') }}"></script>
-    <script src="{{ url_for('static', filename='js/camera.js', v='classic-worker-2') }}"></script>
+    <script src="{{ url_for('static', filename='js/main.js', v='rep-count-fix-1') }}"></script>
+    <script src="{{ url_for('static', filename='js/camera.js', v='rep-count-fix-1') }}"></script>
     <script>
         // Initialize exercise
         setExercise('{{ exercise }}');
 
-        // Start polling for analysis data
-        setInterval(updateDashboard, 1000);
+        // Live analysis is applied directly from /camera_landmarks.
+        // Avoid polling process-local /get_analysis state that can overwrite fresh reps.
 
         // Keep the shared camera workspace reservation alive.
         let cameraHeartbeatTimer = null;
