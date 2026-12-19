@@ -13,6 +13,8 @@ class ShoulderPressAnalyzer:
         self.thresholds = EXERCISE_THRESHOLDS['shoulder_press']
         self.rep_count = 0
         self.stage = "down"
+        self._last_rep_time = 0.0
+        self._last_rep_time = 0.0
 
     def analyze(self, landmarks):
         result = {
@@ -44,7 +46,10 @@ class ShoulderPressAnalyzer:
 
             if elbow_angle > up_threshold:
                 if self.stage == 'down':
-                    self.rep_count += 1
+                    now = __import__('time').monotonic()
+                    if now - self._last_rep_time >= 0.4:
+                        self.rep_count += 1
+                        self._last_rep_time = now
                 self.stage = 'up'
                 result['feedback'].append(("Full extension! Lower down.", (0, 255, 0)))
             elif elbow_angle < down_threshold:
