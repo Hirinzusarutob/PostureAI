@@ -55,12 +55,12 @@ class ShoulderPressAnalyzer:
                 self.stage = 'down'
                 result['feedback'].append(("Press up!", (255, 255, 0)))
             else:
-                if any(value >= up_threshold for value in visible_elbows):
+                if all(value >= up_threshold for value in visible_elbows):
                     self._press_seen = True
                     self.stage = 'up'
                     result['feedback'].append(("Full extension! Lower down.", (0, 255, 0)))
 
-                if self._press_seen and any(
+                if self._press_seen and all(
                     value <= down_threshold for value in visible_elbows
                 ):
                     now = __import__('time').monotonic()

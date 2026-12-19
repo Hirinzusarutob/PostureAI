@@ -116,6 +116,10 @@ jobs:
           print("All module smoke tests passed")
           EOF
 
+      - name: Regression — exercise repetition counting
+        run: |
+          python -m unittest discover -s tests -p "test_*.py" -v
+
       - name: Smoke — model training (synthetic data)
         run: |
           xvfb-run python - <<'EOF'
