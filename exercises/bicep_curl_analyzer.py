@@ -1,18 +1,18 @@
-"""
-bicep_curl_analyzer.py - Bicep curl exercise posture analyzer
-"""
+"""Bicep curl analyzer with bilateral, debounced repetition counting."""
+import time
 from utils.angle_calculator import AngleCalculator, get_exercise_angles
 from config import EXERCISE_THRESHOLDS
 
 
 class BicepCurlAnalyzer:
-    """Analyzes bicep curl posture, counts reps, and provides feedback."""
+    """Analyze curls using the average visible elbow angle, once per frame."""
 
     def __init__(self):
         self.angle_calc = AngleCalculator()
         self.thresholds = EXERCISE_THRESHOLDS['bicep_curl']
         self.rep_count = 0
         self.stage = "down"
+        self._last_rep_time = 0.0
 
     def analyze(self, landmarks):
         result = {
@@ -23,55 +23,52 @@ class BicepCurlAnalyzer:
             'is_correct': True,
             'form_score': 100
         }
-
         angles = get_exercise_angles(landmarks, 'bicep_curl')
         result['angles'] = angles
-
-        if not angles:
+        visible_elbows = [
+            angles[key] for key in ('left_elbow', 'right_elbow')
+            if key in angles
+        ]
+        if not visible_elbows:
+            result['feedback'].append(("Show at least one elbow clearly to the camera.", (0, 165, 255)))
             return result
 
-        # Analyze both arms
-        for side in ['left', 'right']:
-            elbow_key = f'{side}_elbow'
-            shoulder_key = f'{side}_shoulder'
+        elbow_angle = sum(visible_elbows) / len(visible_elbows)
+        self._count_reps(elbow_angle)
+        result['rep_count'] = self.rep_count
+        result['stage'] = self.stage
 
-            if elbow_key in angles:
-                elbow_angle = angles[elbow_key]
+        form_score = 100
+        shoulder_angles = [
+            angles[key] for key in ('left_shoulder', 'right_shoulder')
+            if key in angles
+        ]
+        if shoulder_angles and max(shoulder_angles) > self.thresholds.get('shoulder_movement_max', 15):
+            result['feedback'].append(("Keep your upper arms steady; avoid swinging.", (0, 0, 255)))
+            result['is_correct'] = False
+            form_score -= 20
+        elif self.stage == 'up':
+            result['feedback'].append(("Good curl. Lower your arms with control.", (0, 255, 0)))
+        else:
+            result['feedback'].append(("Curl upward until your elbows are fully flexed.", (0, 255, 0)))
 
-                # Rep counting (use the more visible arm)
-                self._count_reps(elbow_angle)
-                result['rep_count'] = self.rep_count
-                result['stage'] = self.stage
-
-                # Check shoulder movement (swinging)
-                if shoulder_key in angles:
-                    if angles[shoulder_key] > 40:
-                        result['feedback'].append(
-                            (f"{side.title()}: Don't swing! Pin elbow.", (0, 0, 255))
-                        )
-                        result['is_correct'] = False
-                        result['form_score'] -= 20
-
-        if result['is_correct']:
-            if self.stage == 'up':
-                result['feedback'].append(("Good curl! Lower slowly.", (0, 255, 0)))
-            else:
-                result['feedback'].append(("Good form! Curl up.", (0, 255, 0)))
-
-        result['form_score'] = max(0, result['form_score'])
+        result['form_score'] = max(0, form_score)
         return result
 
     def _count_reps(self, elbow_angle):
-        up_threshold = self.thresholds['elbow_angle_up']
-        down_threshold = self.thresholds['elbow_angle_down']
+        flexed_threshold = self.thresholds['elbow_angle_up']
+        extended_threshold = self.thresholds['elbow_angle_down']
+        now = time.monotonic()
 
-        if elbow_angle < up_threshold:
-            if self.stage == 'down':
+        if elbow_angle <= flexed_threshold:
+            if self.stage == 'down' and now - self._last_rep_time >= 0.4:
                 self.rep_count += 1
+                self._last_rep_time = now
             self.stage = 'up'
-        elif elbow_angle > down_threshold:
+        elif elbow_angle >= extended_threshold:
             self.stage = 'down'
 
     def reset(self):
         self.rep_count = 0
         self.stage = "down"
+        self._last_rep_time = 0.0
