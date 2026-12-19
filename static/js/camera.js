@@ -34,7 +34,7 @@
     let localFpsFrames = 0;
     let localFpsStartedAt = performance.now();
     let lastLandmarkPostAt = 0;
-    const SCORING_INTERVAL_MS = 200;
+    const SCORING_INTERVAL_MS = 125;
     // Keep AI sampling conservative; the webcam itself continues at its native frame rate.
     let localInferenceIntervalMs = 66; // Start at about 15 AI inferences/second.
     let lastLocalInferenceAt = 0;

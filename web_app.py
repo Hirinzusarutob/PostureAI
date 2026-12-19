@@ -884,6 +884,8 @@ def camera_landmarks():
             "angles": {key: round(float(value), 1) for key, value in analysis.get("angles", {}).items()},
             "hold_seconds": round(float(analysis.get("hold_seconds", 0) or 0), 1),
             "exercise_type": exercise_name,
+            "rep_unit": "seconds" if exercise_name == "plank" else "reps",
+            "tracking_mode": "hold" if exercise_name == "plank" else "repetition",
             "pose_detected": True,
             "workout_paused": workout_paused,
             "analysis_method": analysis.get("analysis_method", "browser_mediapipe_landmarks")

@@ -1,11 +1,11 @@
-"""Bicep curl analyzer with bilateral, debounced repetition counting."""
+"""Bicep curl analyzer with complete-cycle repetition counting."""
 import time
 from utils.angle_calculator import AngleCalculator, get_exercise_angles
 from config import EXERCISE_THRESHOLDS
 
 
 class BicepCurlAnalyzer:
-    """Analyze curls using the average visible elbow angle, once per frame."""
+    """Count one curl after flexing the elbow and returning to extension."""
 
     def __init__(self):
         self.angle_calc = AngleCalculator()
@@ -50,7 +50,7 @@ class BicepCurlAnalyzer:
         elif self.stage == 'up':
             result['feedback'].append(("Good curl. Lower your arms with control.", (0, 255, 0)))
         else:
-            result['feedback'].append(("Curl upward until your elbows are fully flexed.", (0, 255, 0)))
+            result['feedback'].append(("Curl upward, then return to the starting position.", (0, 255, 0)))
 
         result['form_score'] = max(0, form_score)
         return result
@@ -60,12 +60,14 @@ class BicepCurlAnalyzer:
         extended_threshold = self.thresholds['elbow_angle_down']
         now = time.monotonic()
 
+        # First reach the flexed position; count only after returning to
+        # extension so one complete curl equals one repetition.
         if elbow_angle <= flexed_threshold:
-            if self.stage == 'down' and now - self._last_rep_time >= 0.4:
-                self.rep_count += 1
-                self._last_rep_time = now
             self.stage = 'up'
         elif elbow_angle >= extended_threshold:
+            if self.stage == 'up' and now - self._last_rep_time >= 0.4:
+                self.rep_count += 1
+                self._last_rep_time = now
             self.stage = 'down'
 
     def reset(self):

@@ -104,7 +104,7 @@ class SquatAnalyzer:
         bottom_threshold = self.thresholds['knee_angle_max']
 
         if knee_angle > standing_threshold:
-            if self.stage == 'going_up':
+            if self.stage in ['going_up', 'bottom']:
                 now = __import__('time').monotonic()
                 if now - self._last_rep_time >= 0.4:
                     self.rep_count += 1
