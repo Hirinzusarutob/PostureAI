@@ -71,18 +71,32 @@ class PushupAnalyzer:
         return result
 
     def _count_reps(self, elbow_angle):
+        """
+        Count one repetition after a complete down-and-up push-up cycle.
+
+        The thresholds deliberately include a little camera-angle tolerance:
+        many side-view recordings do not reach a perfectly straight 155-degree
+        elbow or a very deep 105-degree bend on every frame.
+        """
         up_threshold = self.thresholds['elbow_angle_up']
         down_threshold = self.thresholds['elbow_angle_down']
 
-        if elbow_angle > up_threshold:
-            if self.stage == 'down':
-                now = __import__('time').monotonic()
-                if now - self._last_rep_time >= 0.4:
-                    self.rep_count += 1
-                    self._last_rep_time = now
-            self.stage = 'up'
-        elif elbow_angle < down_threshold:
+        now = __import__('time').monotonic()
+
+        if elbow_angle <= down_threshold:
+            # Arm bend detected. Keep the down phase armed until the user
+            # returns to the upper position.
             self.stage = 'down'
+            return
+
+        if elbow_angle >= up_threshold and self.stage == 'down':
+            # Count only on the return to the top, never on repeated frames
+            # spent at the top. A short guard blocks landmark-jitter doubles
+            # without suppressing normal-paced repetitions.
+            if now - self._last_rep_time >= 0.20:
+                self.rep_count += 1
+                self._last_rep_time = now
+            self.stage = 'up'
 
     def _get_avg(self, angles, k1, k2):
         v1 = angles.get(k1)
