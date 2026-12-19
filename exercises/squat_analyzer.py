@@ -20,7 +20,6 @@ class SquatAnalyzer:
         self.form_scores = []
         self.current_rep_errors = []
         self._last_rep_time = 0.0
-        self._last_rep_time = 0.0
 
     def analyze(self, landmarks):
         """
