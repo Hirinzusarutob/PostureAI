@@ -114,3 +114,58 @@ body.fm-student-dashboard,body.fm-admin-dashboard{background:#f6f6fa!important;c
  .fm-admin-dashboard .admin-insight-grid{grid-template-columns:1fr!important}
 }
 @media(prefers-reduced-motion:reduce){.fm-student-dashboard *, .fm-admin-dashboard *{transition:none!important;animation:none!important}}
+
+
+/* FITMITRA WHITE EDITION — white canvas and navigation, distinctive accent details */
+body.fm-student-dashboard,body.fm-admin-dashboard{background:#fff!important;color:#20243b!important}
+.fm-student-dashboard .topbar,.fm-admin-dashboard .navbar.scrolled{
+ background:rgba(255,255,255,.97)!important;
+ border-right:1px solid #ececf2!important;border-bottom:1px solid #ececf2!important;
+ box-shadow:5px 0 24px rgba(38,43,75,.035)!important;
+}
+.fm-student-dashboard .brand,.fm-admin-dashboard .nav-brand{color:#252943!important}
+.fm-student-dashboard .brand-icon,.fm-admin-dashboard .nav-brand .brand-icon{
+ background:linear-gradient(145deg,#ff8b72,#ed648b)!important;color:#fff!important;
+ box-shadow:0 7px 17px #ed648b2b!important
+}
+.fm-student-dashboard .fm-nav-label{color:#a0a2b1!important}
+.fm-student-dashboard .fm-side-nav>a{color:#656a80!important}
+.fm-student-dashboard .fm-side-nav>a:hover{background:#fff2ef!important;color:#df705e!important}
+.fm-student-dashboard .fm-side-nav>a.active{background:#fff0eb!important;color:#df705e!important;box-shadow:inset 3px 0 #ed7966!important}
+.fm-student-dashboard .fm-sidebar-note{color:#999daf!important}
+.fm-student-dashboard .welcome-user{border-color:#ececf2!important;color:#666b81!important;background:#fafaff!important}
+.fm-student-dashboard .logout-btn,.fm-admin-dashboard .logout-button{background:#fff!important;border:1px solid #e8e9f0!important;color:#62677d!important}
+.fm-student-dashboard .logout-btn:hover,.fm-admin-dashboard .logout-button:hover{background:#fff3ef!important;color:#d96b5b!important}
+.fm-student-dashboard .hero{
+ background:linear-gradient(115deg,#fff7f2 0%,#fff 48%,#f4f3ff 100%)!important;
+ border:1px solid #f0e9e7!important;box-shadow:0 12px 34px rgba(49,50,88,.055)!important
+}
+.fm-student-dashboard .hero h1{color:#292d4d!important}
+.fm-student-dashboard .hero p{color:#777d94!important}
+.fm-student-dashboard .eyebrow{color:#df765f!important}
+.fm-student-dashboard .hero:after{border-color:#e9d9d8!important;box-shadow:0 0 0 24px #f4e9e8,0 0 0 50px #f8f2f2!important}
+.fm-student-dashboard .hero:before{color:#a3a1b1!important}
+.fm-student-dashboard .hero-btn{background:#ed7966!important;color:#fff!important;box-shadow:0 8px 18px #ed79662b!important}
+.fm-student-dashboard .hero-btn.secondary{background:#fff!important;color:#5c60b5!important;border:1px solid #e7e5f3!important}
+.fm-admin-dashboard .nav-link{color:#656a80!important}
+.fm-admin-dashboard .nav-link:hover,.fm-admin-dashboard .nav-link.active{background:#fff0eb!important;color:#df705e!important}
+.fm-admin-dashboard .admin-head{
+ background:linear-gradient(115deg,#fff7f2 0%,#fff 50%,#f4f3ff 100%)!important;
+ border:1px solid #f0e9e7!important;box-shadow:0 12px 34px rgba(49,50,88,.055)!important
+}
+.fm-admin-dashboard .admin-head h1{color:#292d4d!important}
+.fm-admin-dashboard .admin-head p{color:#777d94!important}
+.fm-admin-dashboard .admin-head h1 i{color:#ed7966!important}
+.fm-admin-dashboard .admin-tag{background:#fff!important;border-color:#f0dcd6!important;color:#d96b5b!important}
+.fm-admin-dashboard .action{background:#ed7966!important;color:#fff!important}
+.fm-admin-dashboard .action:hover{background:#d96368!important}
+.fm-admin-dashboard .metric,.fm-admin-dashboard .panel,.fm-admin-dashboard .admin-insight,
+.fm-student-dashboard .metric,.fm-student-dashboard .panel,
+.fm-student-dashboard .momentum-card,.fm-student-dashboard .momentum-intro{
+ background:#fff!important;border-color:#ececf2!important;
+ box-shadow:0 8px 26px rgba(38,43,75,.045)!important
+}
+.fm-student-dashboard .metric:hover,.fm-admin-dashboard .metric:hover,
+.fm-student-dashboard .panel:hover,.fm-admin-dashboard .panel:hover{
+ box-shadow:0 13px 30px rgba(38,43,75,.075)!important;border-color:#e5d9e3!important
+}
