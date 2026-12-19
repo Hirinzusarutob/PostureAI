@@ -315,6 +315,7 @@ function applyPostureAIAnalysis(data) {
     if (data.form_score !== undefined) updateFormScore(data.form_score);
     renderFeedback(data.feedback);
     renderAngles(data.angles);
+    if (window.fitMitraVoiceCoach) window.fitMitraVoiceCoach.onAnalysis(data);
 }
 window.applyPostureAIAnalysis = applyPostureAIAnalysis;
 
@@ -430,6 +431,7 @@ function startWorkoutTimer() {
 function setWorkoutControls(active, paused = false) {
     workoutActive = Boolean(active);
     workoutPaused = workoutActive && Boolean(paused);
+    if (window.fitMitraVoiceCoach) window.fitMitraVoiceCoach.onWorkoutState(workoutActive, workoutPaused);
 
     const startButton = document.getElementById('startWorkoutBtn');
     const pauseButton = document.getElementById('pauseWorkoutBtn');
