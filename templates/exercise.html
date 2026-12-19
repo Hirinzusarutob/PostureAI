@@ -139,7 +139,7 @@
         <div class="dashboard-panel">
 
             <!-- Rep Counter Card -->
-            <div class="dash-card counter-card" id="counterCard">
+            <div class="dash-card counter-card" id="counterCard" {% if exercise == "plank" %}hidden{% endif %}>
                 <div class="dash-card-header">
                     <i class="fas fa-hashtag"></i>
                     <span>Repetitions</span>
