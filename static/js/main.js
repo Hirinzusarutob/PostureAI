@@ -284,9 +284,20 @@ function dismissSafetyReminder() {
 function applyPostureAIAnalysis(data) {
     if (!data || typeof data !== 'object') return;
     updateSafetyMonitor(data);
+
+    const exerciseType = String(data.exercise_type || currentExercise || '');
+    const isHoldExercise = data.tracking_mode === 'hold' || exerciseType === 'plank';
+    const counterCard = document.getElementById('counterCard');
+    const holdCard = document.getElementById('holdMetricCard');
+    if (counterCard) counterCard.hidden = isHoldExercise;
+    if (holdCard) holdCard.hidden = !isHoldExercise;
+
+    const repLabel = document.querySelector('#counterCard .rep-label');
+    if (repLabel) repLabel.textContent = data.rep_unit || 'reps';
+
     const repCountEl = document.getElementById('repCount');
-    if (repCountEl) {
-        const newCount = Number(data.rep_count || 0);
+    if (repCountEl && !isHoldExercise) {
+        const newCount = Math.max(0, Number(data.rep_count || 0));
         if (newCount !== lastRepCount && newCount > lastRepCount) {
             repCountEl.style.transform = 'scale(1.3)';
             setTimeout(() => { repCountEl.style.transform = 'scale(1)'; }, 300);
@@ -294,6 +305,7 @@ function applyPostureAIAnalysis(data) {
         repCountEl.textContent = newCount;
         lastRepCount = newCount;
     }
+
     const stageBadgeEl = document.getElementById('stageBadge');
     if (stageBadgeEl) stageBadgeEl.textContent = (data.stage || 'READY').toUpperCase();
     const holdSecondsEl = document.getElementById('holdSeconds');
